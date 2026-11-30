@@ -61,6 +61,8 @@ tabs:
                   compact_info: Kompakte Info / Hinweis
                   list: Liste (Karten nacheinander)
                   image: Bild (Hintergrund, optional Bildunterschrift)
+                  kpi: Kennzahlen (große Zahlen mit Vergleich)
+                  meter: Auslastung (Balken oder Tachos)
                 default: event_focus
                 required: true
                 width: 1/2
@@ -69,6 +71,7 @@ tabs:
                   slide_type: template
 
               info_template_look:
+                label: Gestaltung
                 type: info
                 theme: info
                 text: Hintergrundbild, Overlay und Farbschema stellen Sie im Tab „Hintergrund“ ein – wie bei allen Folien.
@@ -137,7 +140,7 @@ tabs:
                 type: text
                 width: 1/2
                 placeholder: z.B. Hinweis, Neu im Haus, Heute
-                help: Für die Templates „Ankündigung“, „Kompakte Info“ und „Liste“.
+                help: Für alle Templates außer „Veranstaltung“ und „Bild“.
 
               template_message:
                 label: Haupttext
@@ -146,7 +149,7 @@ tabs:
                 maxlength: 260
                 width: 1/2
                 placeholder: Kurze Nachricht oder Beschreibung
-                help: Für „Ankündigung“ und „Kompakte Info“; bei „Liste“ ein optionaler Einleitungssatz.
+                help: Für „Ankündigung“ und „Kompakte Info“; bei „Liste“, „Kennzahlen“ und „Auslastung“ ein optionaler Einleitungssatz.
 
               template_highlight:
                 label: Hervorhebung
@@ -161,7 +164,7 @@ tabs:
                 type: text
                 width: 1/2
                 placeholder: z.B. Mehr Infos am Empfang
-                help: Für die Templates „Ankündigung“, „Kompakte Info“ und „Liste“.
+                help: Für alle Templates außer „Veranstaltung“ und „Bild“.
 
               template_items:
                 label: Karten
@@ -196,6 +199,144 @@ tabs:
                     maxlength: 160
                 when:
                   template_preset: list
+
+              template_kpis:
+                label: Kennzahlen
+                type: structure
+                max: 6
+                help: Bis zu 6 Zahlen. Mit Vergleichswert zeigt die Folie die Veränderung in Prozent (grün = besser, rot = schlechter). Die Zahlen zählen beim Einblenden hoch.
+                columns:
+                  label:
+                    width: 1/2
+                    mobile: true
+                  value:
+                    width: 1/4
+                    mobile: true
+                  compare_value:
+                    width: 1/4
+                fields:
+                  label:
+                    label: Bezeichnung
+                    type: text
+                    required: true
+                    maxlength: 50
+                    placeholder: z.B. Besucher im November
+                  value:
+                    label: Wert
+                    type: text
+                    required: true
+                    maxlength: 12
+                    placeholder: z.B. 1.240 oder 87,5
+                    width: 1/2
+                  unit:
+                    label: Einheit
+                    type: text
+                    maxlength: 15
+                    placeholder: z.B. Personen, %, €
+                    width: 1/2
+                  compare_value:
+                    label: Vergleichswert
+                    type: text
+                    maxlength: 12
+                    placeholder: z.B. 980
+                    width: 1/3
+                  compare_label:
+                    label: Vergleich mit
+                    type: text
+                    maxlength: 30
+                    placeholder: z.B. Vorjahr, Ziel
+                    width: 1/3
+                  higher_is_better:
+                    label: Mehr ist besser
+                    type: toggle
+                    default: true
+                    width: 1/3
+                when:
+                  template_preset: kpi
+
+              template_meter_style:
+                label: Darstellung
+                type: select
+                options:
+                  bars: Balken
+                  gauges: Tachos (Halbkreis)
+                default: bars
+                width: 1/2
+                when:
+                  template_preset: meter
+
+              template_meter_scale:
+                label: Farben
+                type: select
+                options:
+                  load: Auslastung (voll = rot)
+                  progress: Fortschritt (Ziel erreicht = grün)
+                  neutral: Neutral (Akzentfarbe)
+                default: load
+                width: 1/2
+                help: "Auslastung: grün, ab 70 % gelb, ab 90 % rot."
+                when:
+                  template_preset: meter
+
+              template_meters:
+                label: Werte
+                type: structure
+                max: 8
+                help: Jeder Wert liegt zwischen Min. und Max. (z.B. 12 von 40 Plätzen). Tachos wirken am besten mit 1 bis 4 Werten.
+                columns:
+                  label:
+                    width: 1/2
+                    mobile: true
+                  value:
+                    width: 1/6
+                    mobile: true
+                  min:
+                    width: 1/6
+                  max:
+                    width: 1/6
+                    mobile: true
+                fields:
+                  label:
+                    label: Bezeichnung
+                    type: text
+                    required: true
+                    maxlength: 40
+                    placeholder: z.B. Werkstatt
+                  value:
+                    label: Aktueller Wert
+                    type: number
+                    required: true
+                    step: any
+                    width: 1/3
+                  min:
+                    label: Min.
+                    type: number
+                    default: 0
+                    step: any
+                    width: 1/3
+                  max:
+                    label: Max.
+                    type: number
+                    required: true
+                    default: 100
+                    step: any
+                    width: 1/3
+                  unit:
+                    label: Einheit
+                    type: text
+                    maxlength: 15
+                    placeholder: z.B. Plätze, kWh
+                    width: 1/2
+                  display:
+                    label: Anzeige
+                    type: select
+                    options:
+                      absolute: Wert / Max. (z.B. 12 / 40 Plätze)
+                      percent: Prozent (z.B. 30 %)
+                    default: absolute
+                    width: 1/2
+                when:
+                  template_preset: meter
 
             when:
               slide_type: template
