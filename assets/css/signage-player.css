@@ -695,6 +695,340 @@ body[data-orientation='vertical'] .template-slide__compact {
   line-height: 1.1;
 }
 
+/* Kennzahlen & Auslastung: heading like the list template, then KPI cards
+   or meters. Tones: good / warn / alert / accent (see TemplateFigures). */
+.template-slide--figures {
+  width: 100%;
+  min-height: 100%;
+  padding: clamp(3.5rem, 6vh, 6rem) clamp(5rem, 7.2vw, 8.5rem);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  place-items: center start;
+  text-align: left;
+
+  --tone-good: #2f9e44;
+  --tone-warn: #f2a900;
+  --tone-alert: #e03131;
+  --tone-bad: #e03131;
+}
+
+.template-slide--figures::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: clamp(1.2rem, 1.7vw, 2rem);
+  width: clamp(1rem, 1.8vw, 2rem);
+  background: var(--template-accent);
+}
+
+.template-slide--figures .template-slide__title {
+  max-width: 16em;
+  font-size: clamp(3rem, 4.4vw, 5.4rem);
+  line-height: 0.98;
+}
+
+.template-slide--figures .template-slide__message {
+  max-width: 34em;
+  font-size: clamp(1.3rem, 1.8vw, 2rem);
+  font-weight: 650;
+  line-height: 1.16;
+}
+
+/* KPI cards */
+.template-slide__kpis {
+  display: grid;
+  grid-template-columns: repeat(var(--kpi-columns, 3), minmax(0, 1fr));
+  gap: clamp(0.8rem, 1.6vw, 1.6rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-slide__kpis[data-count='1'] {
+  --kpi-columns: 1;
+}
+
+.template-slide__kpis[data-count='2'],
+.template-slide__kpis[data-count='4'] {
+  --kpi-columns: 2;
+}
+
+.template-slide__kpi {
+  display: grid;
+  align-content: start;
+  gap: clamp(0.3rem, 0.8vh, 0.7rem);
+  min-width: 0;
+  padding: clamp(1.1rem, 1.8vw, 2rem) clamp(1.2rem, 2vw, 2.2rem);
+  color: var(--template-text);
+  background: var(--template-panel);
+  border-top: clamp(0.24rem, 0.34vw, 0.42rem) solid var(--template-accent);
+  border-radius: 0 0 0.38rem 0.38rem;
+  box-shadow: 0 14px 36px rgb(0 0 0 / 10%);
+}
+
+.template-slide__kpi-label,
+.template-slide__meter-label {
+  margin: 0;
+  color: var(--template-muted);
+  font-size: clamp(0.95rem, 1.2vw, 1.35rem);
+  font-weight: 900;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.template-slide__kpi-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.18em;
+  margin: 0;
+  font-size: clamp(3rem, 5.2vw, 6.4rem);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.template-slide__kpis[data-count='1'] .template-slide__kpi-value {
+  font-size: clamp(5rem, 10vw, 11rem);
+}
+
+.template-slide__kpi-unit {
+  font-size: 0.36em;
+  font-weight: 800;
+  color: var(--template-muted);
+}
+
+.template-slide__kpi-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6em;
+  margin: 0;
+  color: var(--template-muted);
+  font-size: clamp(1rem, 1.3vw, 1.45rem);
+  font-weight: 700;
+}
+
+.template-slide__kpi-delta {
+  font-weight: 900;
+}
+
+.template-slide__kpi-compare--good .template-slide__kpi-delta {
+  color: var(--tone-good);
+}
+
+.template-slide__kpi-compare--bad .template-slide__kpi-delta {
+  color: var(--tone-bad);
+}
+
+/* Meters: bars */
+.template-slide__meters {
+  display: grid;
+  gap: clamp(0.9rem, 1.8vh, 1.6rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-slide__meters--bars[data-count='5'],
+.template-slide__meters--bars[data-count='6'],
+.template-slide__meters--bars[data-count='7'],
+.template-slide__meters--bars[data-count='8'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(1.5rem, 3vw, 3rem);
+}
+
+.template-slide__meter {
+  --tone: var(--template-accent);
+
+  min-width: 0;
+  color: var(--template-text);
+}
+
+.template-slide__meter--good {
+  --tone: var(--tone-good);
+}
+
+.template-slide__meter--warn {
+  --tone: var(--tone-warn);
+}
+
+.template-slide__meter--alert {
+  --tone: var(--tone-alert);
+}
+
+.template-slide__meter--bar {
+  display: grid;
+  gap: 0.45rem;
+  padding: clamp(0.8rem, 1.3vw, 1.3rem) clamp(1rem, 1.6vw, 1.6rem);
+  background: var(--template-panel);
+  border-radius: 0.38rem;
+}
+
+.template-slide__meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.template-slide__meter-value {
+  font-size: clamp(1.4rem, 2.1vw, 2.4rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.template-slide__meter-track {
+  position: relative;
+  height: clamp(1rem, 1.8vh, 1.6rem);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--template-text) 12%, transparent);
+  border-radius: 999px;
+}
+
+.template-slide__meter-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--tone);
+  border-radius: 999px;
+  transform-origin: left center;
+}
+
+.template-slide__meter-scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--template-muted);
+  font-size: clamp(0.85rem, 1vw, 1.1rem);
+  font-weight: 700;
+}
+
+/* Meters: half-circle gauges */
+.template-slide__meters--gauges {
+  grid-template-columns: repeat(var(--gauge-columns, 4), minmax(0, 1fr));
+  gap: clamp(1rem, 2vw, 2rem);
+}
+
+.template-slide__meters--gauges[data-count='1'] {
+  --gauge-columns: 1;
+}
+
+.template-slide__meters--gauges[data-count='2'] {
+  --gauge-columns: 2;
+}
+
+.template-slide__meters--gauges[data-count='3'],
+.template-slide__meters--gauges[data-count='5'],
+.template-slide__meters--gauges[data-count='6'] {
+  --gauge-columns: 3;
+}
+
+.template-slide__meter--gauge {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: clamp(1rem, 1.6vw, 1.8rem);
+  text-align: center;
+  background: var(--template-panel);
+  border-radius: 0.38rem;
+}
+
+.template-slide__gauge {
+  width: min(100%, 22rem);
+  overflow: visible;
+}
+
+.template-slide__gauge-track,
+.template-slide__gauge-fill {
+  fill: none;
+  stroke-width: 18;
+  stroke-linecap: round;
+}
+
+.template-slide__gauge-track {
+  stroke: color-mix(in srgb, var(--template-text) 12%, transparent);
+}
+
+.template-slide__gauge-fill {
+  stroke: var(--tone);
+}
+
+.template-slide__gauge-limit {
+  fill: var(--template-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.template-slide__gauge-value {
+  margin: -1.95em 0 0.4em;
+  font-size: clamp(2rem, 3.4vw, 4rem);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.template-slide__gauge-value small {
+  display: block;
+  margin-top: 0.25em;
+  color: var(--template-muted);
+  font-size: 0.36em;
+  font-weight: 800;
+}
+
+.template-slide__meters--gauges[data-count='1'] .template-slide__gauge {
+  width: min(100%, 34rem);
+}
+
+/* Portrait: one column for cards, two for gauges */
+body[data-orientation='vertical'] .template-slide__kpis,
+body[data-orientation='vertical'] .template-slide__meters--bars {
+  grid-template-columns: 1fr;
+}
+
+body[data-orientation='vertical'] .template-slide__meters--gauges {
+  --gauge-columns: 2;
+}
+
+body[data-orientation='vertical'] .template-slide__meters--gauges[data-count='1'] {
+  --gauge-columns: 1;
+}
+
+body[data-orientation='vertical'] .template-slide--figures {
+  padding: clamp(3rem, 6vh, 6rem) clamp(2.4rem, 6vw, 4.5rem)
+    clamp(3rem, 6vh, 6rem) clamp(4.4rem, 9vw, 6.5rem);
+}
+
+body[data-orientation='vertical'] .template-slide--figures .template-slide__title {
+  max-width: 100%;
+  font-size: clamp(2.8rem, 7.6vw, 5.8rem);
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+body[data-orientation='vertical'] .template-slide__kpi-value {
+  font-size: clamp(3.4rem, 11vw, 7rem);
+}
+
+body[data-orientation='vertical'] .template-slide__kpi-label,
+body[data-orientation='vertical'] .template-slide__meter-label {
+  font-size: clamp(1.1rem, 2.6vw, 1.7rem);
+}
+
+body[data-orientation='vertical'] .template-slide__kpi-compare,
+body[data-orientation='vertical'] .template-slide__meter-scale {
+  font-size: clamp(1.1rem, 2.4vw, 1.6rem);
+}
+
+body[data-orientation='vertical'] .template-slide__meter-value {
+  font-size: clamp(1.6rem, 4vw, 2.6rem);
+}
+
+body[data-orientation='vertical'] .template-slide__gauge-value {
+  font-size: clamp(2.6rem, 7vw, 4.8rem);
+}
+
 /* Access Pending Screen */
 #access-pending {
   display: flex;
