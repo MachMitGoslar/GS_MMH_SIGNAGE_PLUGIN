@@ -494,6 +494,29 @@ if ($isPreview) {
                 const location = this.escapeHtml(template?.location || '');
                 const recurrence = this.escapeHtml(template?.recurrence || '');
 
+                if (preset === 'kpi' || preset === 'meter') {
+                    const head = (label || title || message) ? `
+                        <header class="template-slide__list-head">
+                            ${label ? `<p class="template-slide__label">${label}</p>` : ''}
+                            ${title ? `<h1 class="template-slide__title">${title}</h1>` : ''}
+                            ${message ? `<p class="template-slide__message">${message}</p>` : ''}
+                        </header>
+                    ` : '';
+                    const body = preset === 'kpi'
+                        ? this.renderKpis(template?.kpis || [])
+                        : this.renderMeters(template?.meters || [], template?.meter_style || 'bars');
+
+                    return `
+                        <article class="template-slide template-slide--figures template-slide--${preset} template-slide--${theme}">
+                            <div class="template-slide__list">
+                                ${head}
+                                ${body}
+                                ${footer ? `<p class="template-slide__footer">${footer}</p>` : ''}
+                            </div>
+                        </article>
+                    `;
+                }
+
                 // "Bild": the picture is the slide background, at most a caption
                 if (preset === 'image') {
                     return title ? `
@@ -504,7 +527,7 @@ if ($isPreview) {
                 }
 
                 // "Veranstaltung" is also the layout for unknown/empty presets
-                if (!['announcement', 'compact_info', 'list'].includes(preset)) {
+                if (!['announcement', 'compact_info', 'list', 'kpi', 'meter'].includes(preset)) {
                     const eventDate = shortDate || date;
                     const eventTime = timeLabel || time;
                     const whenLabel = recurrence ? 'Wann' : 'Datum';
@@ -601,6 +624,168 @@ if ($isPreview) {
                         </article>
                     `;
                 }
+            },
+
+            /**
+             * KPI cards: big number (counts up), unit, label and the change
+             * against the comparison value (tone calculated on the server).
+             */
+            renderKpis(kpis) {
+                if (!kpis.length) {
+                    return '';
+                }
+
+                const arrows = { up: '▲', down: '▼', flat: '▶' };
+                const cards = kpis.map((kpi) => {
+                    const counts = typeof kpi.number === 'number';
+                    const value = this.escapeHtml(kpi.value || '');
+                    const compareText = [kpi.compare_label, kpi.compare_value]
+                        .filter(Boolean)
+                        .map((part) => this.escapeHtml(part))
+                        .join(' ');
+
+                    return `
+                        <li class="template-slide__kpi" data-figure>
+                            <p class="template-slide__kpi-label">${this.escapeHtml(kpi.label || '')}</p>
+                            <p class="template-slide__kpi-value">
+                                <span ${counts ? `data-count-to="${kpi.number}" data-decimals="${kpi.decimals || 0}"` : ''}>${value}</span>
+                                ${kpi.unit ? `<span class="template-slide__kpi-unit">${this.escapeHtml(kpi.unit)}</span>` : ''}
+                            </p>
+                            ${kpi.delta ? `
+                                <p class="template-slide__kpi-compare template-slide__kpi-compare--${kpi.tone}">
+                                    <span class="template-slide__kpi-delta">${arrows[kpi.trend] || ''} ${this.escapeHtml(kpi.delta)}</span>
+                                    ${compareText ? `<span>ggü. ${compareText}</span>` : ''}
+                                </p>
+                            ` : (compareText ? `<p class="template-slide__kpi-compare"><span>${compareText}</span></p>` : '')}
+                        </li>
+                    `;
+                }).join('');
+
+                return `<ul class="template-slide__kpis" data-count="${kpis.length}">${cards}</ul>`;
+            },
+
+            /**
+             * Bars or half-circle gauges between min and max.
+             */
+            renderMeters(meters, style) {
+                if (!meters.length) {
+                    return '';
+                }
+
+                const esc = (value) => this.escapeHtml(String(value ?? ''));
+
+                if (style === 'gauges') {
+                    const gauges = meters.map((meter) => {
+                        const offset = (100 - meter.ratio * 100).toFixed(2);
+                        const sub = meter.display === 'percent' ? '' : `max. ${esc(meter.max_text)}`;
+
+                        return `
+                            <li class="template-slide__meter template-slide__meter--gauge template-slide__meter--${meter.tone}" data-figure>
+                                <svg class="template-slide__gauge" viewBox="0 0 200 122" aria-hidden="true">
+                                    <path class="template-slide__gauge-track" d="M 20 100 A 80 80 0 0 1 180 100" pathLength="100" />
+                                    <path class="template-slide__gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100" pathLength="100"
+                                        stroke-dasharray="100 100" stroke-dashoffset="${offset}" data-offset="${offset}" />
+                                    <text class="template-slide__gauge-limit" x="20" y="120" text-anchor="middle">${esc(meter.min_text)}</text>
+                                    <text class="template-slide__gauge-limit" x="180" y="120" text-anchor="middle">${esc(meter.max_text)}</text>
+                                </svg>
+                                <p class="template-slide__gauge-value">${esc(meter.value_text)}<small>${sub}</small></p>
+                                <p class="template-slide__meter-label">${esc(meter.label)}</p>
+                            </li>
+                        `;
+                    }).join('');
+
+                    return `<ul class="template-slide__meters template-slide__meters--gauges" data-count="${meters.length}">${gauges}</ul>`;
+                }
+
+                const bars = meters.map((meter) => `
+                    <li class="template-slide__meter template-slide__meter--bar template-slide__meter--${meter.tone}" data-figure>
+                        <div class="template-slide__meter-head">
+                            <span class="template-slide__meter-label">${esc(meter.label)}</span>
+                            <span class="template-slide__meter-value">${esc(meter.text)}</span>
+                        </div>
+                        <div class="template-slide__meter-track">
+                            <div class="template-slide__meter-fill" style="transform: scaleX(${meter.ratio})" data-ratio="${meter.ratio}"></div>
+                        </div>
+                        <div class="template-slide__meter-scale">
+                            <span>${esc(meter.min_text)}</span>
+                            <span>${esc(meter.max_text)}</span>
+                        </div>
+                    </li>
+                `).join('');
+
+                return `<ul class="template-slide__meters template-slide__meters--bars" data-count="${meters.length}">${bars}</ul>`;
+            },
+
+            /**
+             * Kennzahlen / Auslastung: figures appear one after another; numbers
+             * count up, bars and gauges fill. Without animation everything is
+             * already rendered in its final state.
+             */
+            animateFigures(figures, configuredDuration) {
+                const leadMs = 700;
+                const growMs = 1400;
+                const stepMs = Math.min(1200, Math.max(300, (configuredDuration * 0.45) / figures.length));
+                const animations = [];
+                const frames = [];
+                const format = (number, decimals) => number.toLocaleString('de-DE', {
+                    minimumFractionDigits: decimals,
+                    maximumFractionDigits: decimals,
+                });
+
+                figures.forEach((figure, index) => {
+                    const delay = leadMs + index * stepMs;
+
+                    animations.push(figure.animate(
+                        [
+                            { opacity: 0, transform: 'translateY(1.2rem)' },
+                            { opacity: 1, transform: 'translateY(0)' },
+                        ],
+                        { duration: 600, delay, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'both' }
+                    ));
+
+                    const fill = figure.querySelector('.template-slide__meter-fill');
+                    if (fill) {
+                        animations.push(fill.animate(
+                            [{ transform: 'scaleX(0)' }, { transform: `scaleX(${fill.dataset.ratio})` }],
+                            { duration: growMs, delay, easing: 'cubic-bezier(0.3, 0.8, 0.3, 1)', fill: 'both' }
+                        ));
+                    }
+
+                    const arc = figure.querySelector('.template-slide__gauge-fill');
+                    if (arc) {
+                        animations.push(arc.animate(
+                            [{ strokeDashoffset: 100 }, { strokeDashoffset: Number(arc.dataset.offset) }],
+                            { duration: growMs, delay, easing: 'cubic-bezier(0.3, 0.8, 0.3, 1)', fill: 'both' }
+                        ));
+                    }
+
+                    const counter = figure.querySelector('[data-count-to]');
+                    if (counter) {
+                        const target = Number(counter.dataset.countTo);
+                        const decimals = Number(counter.dataset.decimals || 0);
+                        const finalText = counter.textContent;
+                        const start = performance.now() + delay;
+                        counter.textContent = format(0, decimals);
+
+                        const tick = (now) => {
+                            const progress = Math.min(1, Math.max(0, (now - start) / growMs));
+                            const eased = 1 - Math.pow(1 - progress, 3);
+                            counter.textContent = progress >= 1 ? finalText : format(target * eased, decimals);
+                            if (progress < 1) {
+                                frames.push(requestAnimationFrame(tick));
+                            }
+                        };
+                        frames.push(requestAnimationFrame(tick));
+                        animations.push({ cancel: () => { counter.textContent = finalText; } });
+                    }
+                });
+
+                return {
+                    cancel: () => {
+                        frames.forEach((frame) => cancelAnimationFrame(frame));
+                        animations.forEach((animation) => animation.cancel());
+                    },
+                };
             },
 
             escapeHtml(value) {
@@ -1413,6 +1598,12 @@ if ($isPreview) {
 
                 if (slideEl.treeData) {
                     this.state.activeAnimation = this.startChristmasTree(slideEl, configuredDuration);
+                    return configuredDuration;
+                }
+
+                const figures = slideEl.querySelectorAll('[data-figure]');
+                if (figures.length) {
+                    this.state.activeAnimation = this.animateFigures(figures, configuredDuration);
                     return configuredDuration;
                 }
 

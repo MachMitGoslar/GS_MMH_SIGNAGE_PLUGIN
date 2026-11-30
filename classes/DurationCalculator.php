@@ -115,6 +115,25 @@ class DurationCalculator
     }
 
     /**
+     * Kennzahlen / Auslastung: the heading, then 4 s per figure (they count up
+     * or fill one after another), at least 10 s.
+     */
+    private static function calculateFiguresTemplateDuration($slide): int
+    {
+        $head = implode(' ', array_filter([
+            $slide->template_label()->value(),
+            $slide->template_title()->value(),
+            $slide->template_message()->value(),
+            $slide->template_footer()->value(),
+        ]));
+        $count = $slide->template_preset()->value() === 'kpi'
+            ? count(TemplateFigures::kpis($slide->template_kpis()->toStructure()))
+            : count(TemplateFigures::meters($slide->template_meters()->toStructure()));
+
+        return max(10, (int) ceil(mb_strlen(strip_tags($head)) / self::CHARS_PER_SECOND) + 2 + $count * 4);
+    }
+
+    /**
      * Reading time of a text (may contain HTML), at least the minimum
      */
     private static function calculateTextDuration(string $text): int
@@ -134,6 +153,10 @@ class DurationCalculator
     {
         if ($slide->template_preset()->value() === 'list') {
             return self::calculateListTemplateDuration($slide);
+        }
+
+        if (in_array($slide->template_preset()->value(), ['kpi', 'meter'], true)) {
+            return self::calculateFiguresTemplateDuration($slide);
         }
 
         if ($slide->template_preset()->value() === 'image') {
@@ -194,6 +217,18 @@ class DurationCalculator
             $count = count(AccessController::templateItems($slide));
 
             return "Liste mit {$count} Karten: {$duration} seconds";
+        }
+
+        if ($slide->template_preset()->value() === 'kpi') {
+            $count = count(TemplateFigures::kpis($slide->template_kpis()->toStructure()));
+
+            return "Kennzahlen, {$count} Werte: {$duration} seconds";
+        }
+
+        if ($slide->template_preset()->value() === 'meter') {
+            $count = count(TemplateFigures::meters($slide->template_meters()->toStructure()));
+
+            return "Auslastung, {$count} Werte: {$duration} seconds";
         }
 
         return "Template fields: {$duration} seconds";

@@ -1714,6 +1714,12 @@ class AccessController
             'end_time' => $slide->template_end_time()->value(),
             'location' => $slide->template_location()->value(),
             'items' => self::templateItems($slide),
+            'kpis' => TemplateFigures::kpis($slide->template_kpis()->toStructure()),
+            'meters' => TemplateFigures::meters(
+                $slide->template_meters()->toStructure(),
+                $slide->template_meter_scale()->value() ?: 'load',
+            ),
+            'meter_style' => $slide->template_meter_style()->value() === 'gauges' ? 'gauges' : 'bars',
         ];
     }
 
