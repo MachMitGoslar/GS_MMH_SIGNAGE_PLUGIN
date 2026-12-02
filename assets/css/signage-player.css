@@ -5,6 +5,18 @@
  * Handles layout, transitions, and display states.
  */
 
+/* 1rem is 16px on a Full HD screen and grows or shrinks with the screen, so
+   every slide looks the same in HD, Full HD and 4K. Use rem (or em), not px.
+   --fit is the factor the player sets so that the content of a slide fits
+   the screen (fitSlides in screen.php); text sizes and gaps multiply by it. */
+html {
+  font-size: min(0.83333vw, 1.48148vh);
+}
+
+html[data-orientation='vertical'] {
+  font-size: min(1.48148vw, 0.83333vh);
+}
+
 /* Base Reset */
 * {
   margin: 0;
@@ -123,17 +135,17 @@ body[data-orientation='horizontal'] .signage-slide {
 
 /* Portrait */
 body[data-orientation='vertical'] .template-slide {
-  min-height: min(76vh, 1160px);
+  min-height: min(76vh, 72.5rem);
 }
 
 body[data-orientation='vertical'] .template-slide__title {
   max-width: 100%;
-  font-size: clamp(3.2rem, 9vw, 6.8rem);
+  font-size: calc(clamp(3.2rem, 9vw, 6.8rem) * var(--fit, 1));
 }
 
 body[data-orientation='vertical'] .template-slide__subtitle {
   max-width: min(100%, 17em);
-  font-size: clamp(1.6rem, 4vw, 2.7rem);
+  font-size: calc(clamp(1.6rem, 4vw, 2.7rem) * var(--fit, 1));
 }
 
 body[data-orientation='vertical'] .template-slide--event_focus {
@@ -151,8 +163,7 @@ body[data-orientation='vertical']
 /* Portrait: the card uses the full width; long German words get
    hyphenated instead of running out of the card. */
 body[data-orientation='vertical'] .template-slide--announcement,
-body[data-orientation='vertical'] .template-slide--compact_info,
-body[data-orientation='vertical'] .template-slide--list {
+body[data-orientation='vertical'] .template-slide--compact_info {
   padding: clamp(3rem, 6vh, 6rem) clamp(2.4rem, 6vw, 4.5rem)
     clamp(3rem, 6vh, 6rem) clamp(4.4rem, 9vw, 6.5rem);
 }
@@ -165,22 +176,24 @@ body[data-orientation='vertical'] .template-slide__list {
 
 body[data-orientation='vertical'] .template-slide__announcement,
 body[data-orientation='vertical'] .template-slide__list-head {
-  padding-right: clamp(1.4rem, 3vw, 2.4rem);
+  padding-right: calc(clamp(1.4rem, 3vw, 2.4rem) * var(--fit, 1));
   background: var(--template-panel);
 }
 
-body[data-orientation='vertical'] .template-slide--announcement .template-slide__title,
-body[data-orientation='vertical'] .template-slide--list .template-slide__title {
+body[data-orientation='vertical']
+  .template-slide--announcement
+  .template-slide__title {
   max-width: 100%;
-  font-size: clamp(3rem, 8.4vw, 6.4rem);
+  font-size: calc(clamp(3rem, 8.4vw, 6.4rem) * var(--fit, 1));
   overflow-wrap: break-word;
   hyphens: auto;
 }
 
-body[data-orientation='vertical'] .template-slide--announcement .template-slide__message,
-body[data-orientation='vertical'] .template-slide--list .template-slide__message {
+body[data-orientation='vertical']
+  .template-slide--announcement
+  .template-slide__message {
   max-width: 100%;
-  font-size: clamp(1.6rem, 4vw, 2.5rem);
+  font-size: calc(clamp(1.6rem, 4vw, 2.5rem) * var(--fit, 1));
 }
 
 body[data-orientation='vertical'] .template-slide__cards,
@@ -188,20 +201,55 @@ body[data-orientation='vertical'] .template-slide__cards[data-count] {
   grid-template-columns: 1fr;
 }
 
-body[data-orientation='vertical'] .template-slide__card-title {
-  font-size: clamp(1.9rem, 4.6vw, 3rem);
+body[data-orientation='vertical']
+  .template-slide--compact_info
+  .template-slide__highlight {
+  max-width: 100%;
+  font-size: calc(5.6rem * var(--fit, 1));
 }
 
-body[data-orientation='vertical'] .template-slide__card-meta {
-  font-size: clamp(1rem, 2.2vw, 1.4rem);
+body[data-orientation='vertical']
+  .template-slide--compact_info
+  .template-slide__title {
+  font-size: calc(2.4rem * var(--fit, 1));
 }
 
-body[data-orientation='vertical'] .template-slide__card-text {
-  font-size: clamp(1.3rem, 3vw, 2rem);
+body[data-orientation='vertical']
+  .template-slide--compact_info
+  .template-slide__message {
+  font-size: calc(2.1rem * var(--fit, 1));
 }
 
-body[data-orientation='vertical'] .template-slide__compact {
-  grid-template-columns: 1fr;
+/* Portrait: small texts, readable from a distance */
+body[data-orientation='vertical'] .template-slide__label,
+body[data-orientation='vertical'] .template-slide__date-item dt {
+  font-size: calc(1.2rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .template-slide__date-item dd {
+  font-size: calc(2.2rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .template-slide__footer {
+  font-size: calc(1.6rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical']
+  .template-slide--event_focus
+  .template-slide__body,
+body[data-orientation='vertical']
+  .template-slide--event_focus
+  .template-slide__date-card {
+  width: 100%;
+}
+
+/* Portrait: the caption belongs to the bottom edge of the picture */
+body[data-orientation='vertical'] .template-slide--image {
+  min-height: 100%;
+}
+
+body[data-orientation='vertical'] .template-slide__caption {
+  font-size: calc(3rem * var(--fit, 1));
 }
 
 /* Block Styles */
@@ -239,8 +287,8 @@ body[data-orientation='vertical'] .template-slide__compact {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: clamp(1.4rem, 3vh, 3rem);
-  width: min(100%, 1400px);
-  min-height: min(72vh, 790px);
+  width: min(100%, 87.5rem);
+  min-height: min(72vh, 49.375rem);
   padding: clamp(2.2rem, 4.2vw, 5rem);
   color: var(--template-text);
   background: var(--template-bg);
@@ -294,22 +342,22 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide--event_focus .template-slide__body {
   align-self: end;
   justify-self: start;
-  gap: clamp(1.15rem, 1.7vh, 1.6rem);
-  width: min(74vw, 1160px);
-  max-width: 1160px;
-  margin-bottom: clamp(1.2rem, 2vh, 2rem);
+  gap: calc(clamp(1.15rem, 1.7vh, 1.6rem) * var(--fit, 1));
+  width: min(74vw, 72.5rem);
+  max-width: 72.5rem;
+  margin-bottom: calc(clamp(1.2rem, 2vh, 2rem) * var(--fit, 1));
 }
 
 .template-slide--event_focus .template-slide__title {
   max-width: 10.8em;
-  font-size: clamp(4.8rem, 6.4vw, 8rem);
+  font-size: calc(clamp(4.8rem, 6.4vw, 8rem) * var(--fit, 1));
   line-height: 0.96;
 }
 
 .template-slide--event_focus .template-slide__subtitle {
   max-width: 29em;
   color: var(--template-text);
-  font-size: clamp(1.85rem, 2.45vw, 2.8rem);
+  font-size: calc(clamp(1.85rem, 2.45vw, 2.8rem) * var(--fit, 1));
   font-weight: 500;
   line-height: 1.05;
   text-transform: uppercase;
@@ -321,8 +369,8 @@ body[data-orientation='vertical'] .template-slide__compact {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: clamp(0.85rem, 1.35vw, 1.4rem);
-  width: min(74vw, 1040px);
+  gap: calc(clamp(0.85rem, 1.35vw, 1.4rem) * var(--fit, 1));
+  width: min(74vw, 65rem);
   margin: 0;
   padding: 0;
   color: var(--template-text);
@@ -332,8 +380,9 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__date-item {
   min-width: 0;
   min-height: 100%;
-  padding: clamp(0.8rem, 1.05vw, 1.05rem) clamp(0.95rem, 1.45vw, 1.45rem)
-    clamp(0.95rem, 1.2vw, 1.2rem);
+  padding: calc(clamp(0.8rem, 1.05vw, 1.05rem) * var(--fit, 1))
+    calc(clamp(0.95rem, 1.45vw, 1.45rem) * var(--fit, 1))
+    calc(clamp(0.95rem, 1.2vw, 1.2rem) * var(--fit, 1));
   background: var(--template-panel);
   border-top: clamp(0.18rem, 0.26vw, 0.3rem) solid var(--template-accent);
   border-radius: 0 0 0.38rem 0.38rem;
@@ -341,9 +390,9 @@ body[data-orientation='vertical'] .template-slide__compact {
 }
 
 .template-slide__date-item dt {
-  margin-bottom: 0.4rem;
+  margin-bottom: calc(0.4rem * var(--fit, 1));
   color: var(--template-muted);
-  font-size: clamp(0.78rem, 0.9vw, 0.95rem);
+  font-size: calc(clamp(0.78rem, 0.9vw, 0.95rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 1;
   text-transform: uppercase;
@@ -351,7 +400,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide__date-item dd {
   margin: 0;
-  font-size: clamp(1.45rem, 2vw, 2.25rem);
+  font-size: calc(clamp(1.45rem, 2vw, 2.25rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 1.05;
   overflow-wrap: break-word;
@@ -368,13 +417,13 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__body {
   align-self: end;
   display: grid;
-  gap: clamp(1.1rem, 2vh, 1.8rem);
+  gap: calc(clamp(1.1rem, 2vh, 1.8rem) * var(--fit, 1));
 }
 
 .template-slide__title {
   max-width: 100%;
   margin: 0;
-  font-size: clamp(4rem, 6.6vw, 7.4rem);
+  font-size: calc(clamp(4rem, 6.6vw, 7.4rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 0.92;
   letter-spacing: 0;
@@ -388,7 +437,7 @@ body[data-orientation='vertical'] .template-slide__compact {
   max-width: min(100%, 29em);
   margin: 0;
   color: var(--template-muted);
-  font-size: clamp(1.55rem, 2.15vw, 2.2rem);
+  font-size: calc(clamp(1.55rem, 2.15vw, 2.2rem) * var(--fit, 1));
   font-weight: 800;
   line-height: 1.18;
   white-space: pre-line;
@@ -418,23 +467,24 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide__announcement {
   display: grid;
-  gap: clamp(1rem, 2vh, 1.8rem);
-  width: min(72vw, 1120px);
-  padding: clamp(1.4rem, 2.2vw, 2.3rem) 0 clamp(1.4rem, 2.2vw, 2.3rem)
-    clamp(1.2rem, 2vw, 2rem);
+  gap: calc(clamp(1rem, 2vh, 1.8rem) * var(--fit, 1));
+  width: min(72vw, 70rem);
+  padding: calc(clamp(1.4rem, 2.2vw, 2.3rem) * var(--fit, 1)) 0
+    calc(clamp(1.4rem, 2.2vw, 2.3rem) * var(--fit, 1))
+    calc(clamp(1.2rem, 2vw, 2rem) * var(--fit, 1));
   background: linear-gradient(to right, var(--template-panel), transparent 78%);
   border-left: clamp(0.24rem, 0.34vw, 0.42rem) solid var(--template-accent);
 }
 
 .template-slide--announcement .template-slide__title {
   max-width: 11.5em;
-  font-size: clamp(4.8rem, 7.1vw, 8.6rem);
+  font-size: calc(clamp(4.8rem, 7.1vw, 8.6rem) * var(--fit, 1));
   line-height: 0.96;
 }
 
 .template-slide--announcement .template-slide__message {
   max-width: 28em;
-  font-size: clamp(1.8rem, 2.5vw, 2.7rem);
+  font-size: calc(clamp(1.8rem, 2.5vw, 2.7rem) * var(--fit, 1));
   font-weight: 650;
   line-height: 1.14;
 }
@@ -470,9 +520,10 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide__compact {
   display: grid;
-  gap: clamp(0.95rem, 1.7vh, 1.5rem);
-  width: min(62vw, 820px);
-  padding: clamp(1.8rem, 3vw, 3.1rem) clamp(2rem, 3.4vw, 3.5rem);
+  gap: calc(clamp(0.95rem, 1.7vh, 1.5rem) * var(--fit, 1));
+  width: min(62vw, 51.25rem);
+  padding: calc(clamp(1.8rem, 3vw, 3.1rem) * var(--fit, 1))
+    calc(clamp(2rem, 3.4vw, 3.5rem) * var(--fit, 1));
   background: linear-gradient(
     135deg,
     var(--template-panel),
@@ -485,10 +536,10 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__label {
   width: fit-content;
   margin: 0;
-  padding: 0.45rem 0.75rem;
+  padding: calc(0.45rem * var(--fit, 1)) calc(0.75rem * var(--fit, 1));
   color: var(--template-accent-contrast);
   background: var(--template-accent);
-  font-size: clamp(0.9rem, 1vw, 1.1rem);
+  font-size: calc(clamp(0.9rem, 1vw, 1.1rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 1;
   text-transform: uppercase;
@@ -503,7 +554,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide--compact_info .template-slide__title {
   max-width: 17em;
   color: var(--template-muted);
-  font-size: clamp(1.35rem, 1.8vw, 2rem);
+  font-size: calc(clamp(1.35rem, 1.8vw, 2rem) * var(--fit, 1));
   font-weight: 800;
   line-height: 1.08;
   overflow-wrap: break-word;
@@ -515,7 +566,7 @@ body[data-orientation='vertical'] .template-slide__compact {
   z-index: 1;
   max-width: 10em;
   color: var(--template-text);
-  font-size: clamp(3.4rem, 5.5vw, 6.2rem);
+  font-size: calc(clamp(3.4rem, 5.5vw, 6.2rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 0.95;
   overflow-wrap: break-word;
@@ -523,7 +574,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide--compact_info .template-slide__message {
   max-width: 30em;
-  font-size: clamp(1.45rem, 2vw, 2.2rem);
+  font-size: calc(clamp(1.45rem, 2vw, 2.2rem) * var(--fit, 1));
   font-weight: 650;
   line-height: 1.16;
 }
@@ -550,23 +601,77 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide__footer {
   width: fit-content;
-  padding-top: 0.75rem;
+  padding-top: calc(0.75rem * var(--fit, 1));
   border-top: 0.18rem solid var(--template-accent);
   color: var(--template-muted);
-  font-size: clamp(1.1rem, 1.45vw, 1.55rem);
+  font-size: calc(clamp(1.1rem, 1.45vw, 1.55rem) * var(--fit, 1));
   font-weight: 800;
 }
 
 .template-slide--announcement .template-slide__footer {
-  margin-top: clamp(0.3rem, 1vh, 0.9rem);
+  margin-top: calc(clamp(0.3rem, 1vh, 0.9rem) * var(--fit, 1));
+}
+
+/* Text columns never get wider than the slide: too long words make the player
+   choose a smaller --fit and only break as a last resort. */
+.template-slide,
+.template-slide__body,
+.template-slide__announcement,
+.template-slide__compact,
+.template-slide__list,
+.template-slide__list-head {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.template-slide .template-slide__title,
+.template-slide__card-title,
+.template-slide__caption,
+.tree-slide__title {
+  overflow-wrap: break-word;
+  hyphenate-limit-chars: 16 5 5;
+}
+
+/* set by fitSlides() while it looks for words that do not fit */
+.signage-slide.is-measuring [data-fit-words] {
+  overflow-wrap: normal !important;
+  hyphens: manual !important;
+}
+
+/* Heading + content, shared by the list and the figures templates */
+.template-slide__list {
+  display: grid;
+  gap: calc(clamp(1.4rem, 3vh, 2.6rem) * var(--fit, 1));
+  width: min(84vw, 93.75rem);
+}
+
+.template-slide__list-head {
+  display: grid;
+  gap: calc(clamp(0.8rem, 1.6vh, 1.4rem) * var(--fit, 1));
+  padding: calc(clamp(1rem, 1.8vw, 1.8rem) * var(--fit, 1)) 0
+    calc(clamp(1rem, 1.8vw, 1.8rem) * var(--fit, 1))
+    calc(clamp(1.2rem, 2vw, 2rem) * var(--fit, 1));
+  background: linear-gradient(to right, var(--template-panel), transparent 78%);
+  border-left: clamp(0.24rem, 0.34vw, 0.42rem) solid var(--template-accent);
 }
 
 /* List template: heading like the announcement, cards appear one after
-   another (animation in the player: revealListCards). */
+   another (animation in the player: revealListCards).
+   Sizes are multiples of --unit (1% of the long side of a 16:9 screen);
+   --list-unit also contains --fit. */
 .template-slide--list {
+  --unit: 1.2rem;
+  --list-unit: calc(var(--unit) * var(--fit, 1));
+  --list-title: 5;
+  --list-message: 1.9;
+  --list-card-title: 2.25;
+  --list-card-meta: 1;
+  --list-card-text: 1.4;
+
+  grid-template-rows: minmax(0, 1fr);
   width: 100%;
   min-height: 100%;
-  padding: clamp(3.5rem, 6vh, 6rem) clamp(5rem, 7.2vw, 8.5rem);
+  padding: calc(var(--unit) * 2) calc(var(--unit) * 4) calc(var(--unit) * 2)
+    calc(var(--unit) * 5.5);
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -575,40 +680,56 @@ body[data-orientation='vertical'] .template-slide__compact {
   text-align: left;
 }
 
+body[data-orientation='vertical'] .template-slide--list {
+  --list-title: 4.7;
+  --list-message: 2.1;
+  --list-card-title: 2.5;
+  --list-card-meta: 1.2;
+  --list-card-text: 1.7;
+
+  min-height: 100%;
+  padding: calc(var(--unit) * 2) calc(var(--unit) * 2) calc(var(--unit) * 2)
+    calc(var(--unit) * 4.5);
+}
+
 .template-slide--list::before {
   content: '';
   position: fixed;
   top: 0;
   bottom: 0;
-  left: clamp(1.2rem, 1.7vw, 2rem);
-  width: clamp(1rem, 1.8vw, 2rem);
+  left: calc(var(--unit) * 1.6);
+  width: calc(var(--unit) * 1.6);
   background: var(--template-accent);
 }
 
-.template-slide__list {
-  display: grid;
-  gap: clamp(1.4rem, 3vh, 2.6rem);
-  width: min(84vw, 1500px);
+.template-slide--list .template-slide__list {
+  gap: calc(var(--list-unit) * 1.8);
+  width: 100%;
 }
 
-.template-slide__list-head {
-  display: grid;
-  gap: clamp(0.8rem, 1.6vh, 1.4rem);
-  padding: clamp(1rem, 1.8vw, 1.8rem) 0 clamp(1rem, 1.8vw, 1.8rem)
-    clamp(1.2rem, 2vw, 2rem);
-  background: linear-gradient(to right, var(--template-panel), transparent 78%);
-  border-left: clamp(0.24rem, 0.34vw, 0.42rem) solid var(--template-accent);
+body .template-slide--list .template-slide__label {
+  padding: 0.45em 0.75em;
+  font-size: calc(var(--list-unit) * 1);
 }
 
+article.template-slide--list .template-slide__list-head {
+  gap: calc(var(--list-unit) * 0.9);
+  padding: calc(var(--list-unit) * 1.4) calc(var(--list-unit) * 1.8);
+  border-left-width: calc(var(--unit) * 0.34);
+}
+
+body[data-orientation='vertical'] .template-slide--list .template-slide__title,
 .template-slide--list .template-slide__title {
-  max-width: 16em;
-  font-size: clamp(3.4rem, 5vw, 6rem);
+  max-width: 100%;
+  font-size: calc(var(--list-unit) * var(--list-title));
   line-height: 0.98;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .template-slide--list .template-slide__message {
-  max-width: 34em;
-  font-size: clamp(1.4rem, 1.9vw, 2.1rem);
+  max-width: 100%;
+  font-size: calc(var(--list-unit) * var(--list-message));
   font-weight: 650;
   line-height: 1.16;
 }
@@ -616,7 +737,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__cards {
   display: grid;
   grid-template-columns: 1fr;
-  gap: clamp(0.8rem, 1.6vh, 1.3rem);
+  gap: calc(var(--list-unit) * 1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -631,28 +752,28 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__card {
   display: grid;
   align-content: start;
-  gap: 0.45rem;
+  gap: calc(var(--list-unit) * 0.45);
   min-width: 0;
-  padding: clamp(1rem, 1.6vw, 1.6rem) clamp(1.2rem, 2vw, 2rem);
+  padding: calc(var(--list-unit) * 1.2) calc(var(--list-unit) * 1.8);
   color: var(--template-text);
   background: var(--template-panel);
-  border-left: clamp(0.24rem, 0.34vw, 0.42rem) solid var(--template-accent);
-  border-radius: 0 0.38rem 0.38rem 0;
+  border-left: calc(var(--unit) * 0.34) solid var(--template-accent);
+  border-radius: 0 calc(var(--unit) * 0.32) calc(var(--unit) * 0.32) 0;
   box-shadow: 0 14px 36px rgb(0 0 0 / 10%);
 }
 
 .template-slide__card-meta {
   margin: 0;
   color: var(--template-muted);
-  font-size: clamp(0.9rem, 1.1vw, 1.2rem);
+  font-size: calc(var(--list-unit) * var(--list-card-meta));
   font-weight: 900;
   line-height: 1;
   text-transform: uppercase;
 }
 
-.template-slide__card-title {
+.slide-content .template-slide__card-title {
   margin: 0;
-  font-size: clamp(1.7rem, 2.4vw, 2.7rem);
+  font-size: calc(var(--list-unit) * var(--list-card-title));
   font-weight: 900;
   line-height: 1.02;
   overflow-wrap: break-word;
@@ -662,13 +783,16 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__card-text {
   margin: 0;
   color: var(--template-muted);
-  font-size: clamp(1.15rem, 1.5vw, 1.65rem);
+  font-size: calc(var(--list-unit) * var(--list-card-text));
   font-weight: 600;
   line-height: 1.2;
 }
 
-.template-slide--list .template-slide__footer {
+body .template-slide--list .template-slide__footer {
   margin: 0;
+  padding-top: 0.5em;
+  border-top-width: calc(var(--unit) * 0.15);
+  font-size: calc(var(--list-unit) * 1.4);
 }
 
 /* Image template: the picture is the slide background; optional caption */
@@ -686,11 +810,12 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__caption {
   max-width: min(100%, 32em);
   margin: 0;
-  padding: clamp(0.7rem, 1.2vw, 1.2rem) clamp(1rem, 1.8vw, 1.8rem);
+  padding: calc(clamp(0.7rem, 1.2vw, 1.2rem) * var(--fit, 1))
+    calc(clamp(1rem, 1.8vw, 1.8rem) * var(--fit, 1));
   color: var(--template-text);
   background: var(--template-panel);
   border-left: clamp(0.24rem, 0.34vw, 0.42rem) solid var(--template-accent);
-  font-size: clamp(1.4rem, 2.2vw, 2.6rem);
+  font-size: calc(clamp(1.4rem, 2.2vw, 2.6rem) * var(--fit, 1));
   font-weight: 800;
   line-height: 1.1;
 }
@@ -726,13 +851,13 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide--figures .template-slide__title {
   max-width: 16em;
-  font-size: clamp(3rem, 4.4vw, 5.4rem);
+  font-size: calc(clamp(3rem, 4.4vw, 5.4rem) * var(--fit, 1));
   line-height: 0.98;
 }
 
 .template-slide--figures .template-slide__message {
   max-width: 34em;
-  font-size: clamp(1.3rem, 1.8vw, 2rem);
+  font-size: calc(clamp(1.3rem, 1.8vw, 2rem) * var(--fit, 1));
   font-weight: 650;
   line-height: 1.16;
 }
@@ -741,7 +866,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__kpis {
   display: grid;
   grid-template-columns: repeat(var(--kpi-columns, 3), minmax(0, 1fr));
-  gap: clamp(0.8rem, 1.6vw, 1.6rem);
+  gap: calc(clamp(0.8rem, 1.6vw, 1.6rem) * var(--fit, 1));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -759,9 +884,10 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__kpi {
   display: grid;
   align-content: start;
-  gap: clamp(0.3rem, 0.8vh, 0.7rem);
+  gap: calc(clamp(0.3rem, 0.8vh, 0.7rem) * var(--fit, 1));
   min-width: 0;
-  padding: clamp(1.1rem, 1.8vw, 2rem) clamp(1.2rem, 2vw, 2.2rem);
+  padding: calc(clamp(1.1rem, 1.8vw, 2rem) * var(--fit, 1))
+    calc(clamp(1.2rem, 2vw, 2.2rem) * var(--fit, 1));
   color: var(--template-text);
   background: var(--template-panel);
   border-top: clamp(0.24rem, 0.34vw, 0.42rem) solid var(--template-accent);
@@ -773,7 +899,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__meter-label {
   margin: 0;
   color: var(--template-muted);
-  font-size: clamp(0.95rem, 1.2vw, 1.35rem);
+  font-size: calc(clamp(0.95rem, 1.2vw, 1.35rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 1.1;
   text-transform: uppercase;
@@ -785,14 +911,14 @@ body[data-orientation='vertical'] .template-slide__compact {
   align-items: baseline;
   gap: 0 0.18em;
   margin: 0;
-  font-size: clamp(3rem, 5.2vw, 6.4rem);
+  font-size: calc(clamp(3rem, 5.2vw, 6.4rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 
 .template-slide__kpis[data-count='1'] .template-slide__kpi-value {
-  font-size: clamp(5rem, 10vw, 11rem);
+  font-size: calc(clamp(5rem, 10vw, 11rem) * var(--fit, 1));
 }
 
 .template-slide__kpi-unit {
@@ -807,7 +933,7 @@ body[data-orientation='vertical'] .template-slide__compact {
   gap: 0 0.6em;
   margin: 0;
   color: var(--template-muted);
-  font-size: clamp(1rem, 1.3vw, 1.45rem);
+  font-size: calc(clamp(1rem, 1.3vw, 1.45rem) * var(--fit, 1));
   font-weight: 700;
 }
 
@@ -826,7 +952,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 /* Meters: bars */
 .template-slide__meters {
   display: grid;
-  gap: clamp(0.9rem, 1.8vh, 1.6rem);
+  gap: calc(clamp(0.9rem, 1.8vh, 1.6rem) * var(--fit, 1));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -837,7 +963,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__meters--bars[data-count='7'],
 .template-slide__meters--bars[data-count='8'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: clamp(1.5rem, 3vw, 3rem);
+  column-gap: calc(clamp(1.5rem, 3vw, 3rem) * var(--fit, 1));
 }
 
 .template-slide__meter {
@@ -861,8 +987,9 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide__meter--bar {
   display: grid;
-  gap: 0.45rem;
-  padding: clamp(0.8rem, 1.3vw, 1.3rem) clamp(1rem, 1.6vw, 1.6rem);
+  gap: calc(0.45rem * var(--fit, 1));
+  padding: calc(clamp(0.8rem, 1.3vw, 1.3rem) * var(--fit, 1))
+    calc(clamp(1rem, 1.6vw, 1.6rem) * var(--fit, 1));
   background: var(--template-panel);
   border-radius: 0.38rem;
 }
@@ -871,11 +998,11 @@ body[data-orientation='vertical'] .template-slide__compact {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 1rem;
+  gap: calc(1rem * var(--fit, 1));
 }
 
 .template-slide__meter-value {
-  font-size: clamp(1.4rem, 2.1vw, 2.4rem);
+  font-size: calc(clamp(1.4rem, 2.1vw, 2.4rem) * var(--fit, 1));
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -883,7 +1010,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide__meter-track {
   position: relative;
-  height: clamp(1rem, 1.8vh, 1.6rem);
+  height: calc(clamp(1rem, 1.8vh, 1.6rem) * var(--fit, 1));
   overflow: hidden;
   background: color-mix(in srgb, var(--template-text) 12%, transparent);
   border-radius: 999px;
@@ -901,14 +1028,14 @@ body[data-orientation='vertical'] .template-slide__compact {
   display: flex;
   justify-content: space-between;
   color: var(--template-muted);
-  font-size: clamp(0.85rem, 1vw, 1.1rem);
+  font-size: calc(clamp(0.85rem, 1vw, 1.1rem) * var(--fit, 1));
   font-weight: 700;
 }
 
 /* Meters: half-circle gauges */
 .template-slide__meters--gauges {
   grid-template-columns: repeat(var(--gauge-columns, 4), minmax(0, 1fr));
-  gap: clamp(1rem, 2vw, 2rem);
+  gap: calc(clamp(1rem, 2vw, 2rem) * var(--fit, 1));
 }
 
 .template-slide__meters--gauges[data-count='1'] {
@@ -928,15 +1055,15 @@ body[data-orientation='vertical'] .template-slide__compact {
 .template-slide__meter--gauge {
   display: grid;
   justify-items: center;
-  gap: 0.2rem;
-  padding: clamp(1rem, 1.6vw, 1.8rem);
+  gap: calc(0.2rem * var(--fit, 1));
+  padding: calc(clamp(1rem, 1.6vw, 1.8rem) * var(--fit, 1));
   text-align: center;
   background: var(--template-panel);
   border-radius: 0.38rem;
 }
 
 .template-slide__gauge {
-  width: min(100%, 22rem);
+  width: min(100%, calc(22rem * var(--fit, 1)));
   overflow: visible;
 }
 
@@ -963,7 +1090,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 
 .template-slide__gauge-value {
   margin: -1.95em 0 0.4em;
-  font-size: clamp(2rem, 3.4vw, 4rem);
+  font-size: calc(clamp(2rem, 3.4vw, 4rem) * var(--fit, 1));
   font-weight: 900;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -978,7 +1105,7 @@ body[data-orientation='vertical'] .template-slide__compact {
 }
 
 .template-slide__meters--gauges[data-count='1'] .template-slide__gauge {
-  width: min(100%, 34rem);
+  width: min(100%, calc(34rem * var(--fit, 1)));
 }
 
 /* Portrait: one column for cards, two for gauges */
@@ -991,7 +1118,8 @@ body[data-orientation='vertical'] .template-slide__meters--gauges {
   --gauge-columns: 2;
 }
 
-body[data-orientation='vertical'] .template-slide__meters--gauges[data-count='1'] {
+body[data-orientation='vertical']
+  .template-slide__meters--gauges[data-count='1'] {
   --gauge-columns: 1;
 }
 
@@ -1000,33 +1128,35 @@ body[data-orientation='vertical'] .template-slide--figures {
     clamp(3rem, 6vh, 6rem) clamp(4.4rem, 9vw, 6.5rem);
 }
 
-body[data-orientation='vertical'] .template-slide--figures .template-slide__title {
+body[data-orientation='vertical']
+  .template-slide--figures
+  .template-slide__title {
   max-width: 100%;
-  font-size: clamp(2.8rem, 7.6vw, 5.8rem);
+  font-size: calc(clamp(2.8rem, 7.6vw, 5.8rem) * var(--fit, 1));
   overflow-wrap: break-word;
   hyphens: auto;
 }
 
 body[data-orientation='vertical'] .template-slide__kpi-value {
-  font-size: clamp(3.4rem, 11vw, 7rem);
+  font-size: calc(clamp(3.4rem, 11vw, 7rem) * var(--fit, 1));
 }
 
 body[data-orientation='vertical'] .template-slide__kpi-label,
 body[data-orientation='vertical'] .template-slide__meter-label {
-  font-size: clamp(1.1rem, 2.6vw, 1.7rem);
+  font-size: calc(clamp(1.1rem, 2.6vw, 1.7rem) * var(--fit, 1));
 }
 
 body[data-orientation='vertical'] .template-slide__kpi-compare,
 body[data-orientation='vertical'] .template-slide__meter-scale {
-  font-size: clamp(1.1rem, 2.4vw, 1.6rem);
+  font-size: calc(clamp(1.1rem, 2.4vw, 1.6rem) * var(--fit, 1));
 }
 
 body[data-orientation='vertical'] .template-slide__meter-value {
-  font-size: clamp(1.6rem, 4vw, 2.6rem);
+  font-size: calc(clamp(1.6rem, 4vw, 2.6rem) * var(--fit, 1));
 }
 
 body[data-orientation='vertical'] .template-slide__gauge-value {
-  font-size: clamp(2.6rem, 7vw, 4.8rem);
+  font-size: calc(clamp(2.6rem, 7vw, 4.8rem) * var(--fit, 1));
 }
 
 /* Access Pending Screen */
@@ -1084,7 +1214,7 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 }
 
 #standby-screen.standby-logo-mode img {
-  max-width: min(42vw, 520px);
+  max-width: min(42vw, 32.5rem);
   width: 100%;
   height: auto;
   margin-bottom: 0;
@@ -1125,10 +1255,15 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
    Calendar Slide Styles
    =========================================== */
 
+/* Calendar sizes: factor 1.5 so that dates are readable from a distance */
+.signage-slide {
+  --calendar-rem: calc(1.5rem * var(--fit, 1));
+}
+
 /* Calendar Common Styles */
 .calendar-title {
-  font-size: 2.5rem;
-  margin-bottom: 2rem;
+  font-size: calc(var(--calendar-rem) * 2.5);
+  margin-bottom: calc(var(--calendar-rem) * 2);
   color: var(--color-ripe-mango-700, #fcce4c);
   text-align: center;
 }
@@ -1136,8 +1271,8 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 .calendar-error,
 .calendar-empty {
   text-align: center;
-  padding: 3rem;
-  font-size: 1.5rem;
+  padding: calc(var(--calendar-rem) * 3);
+  font-size: calc(var(--calendar-rem) * 1.5);
   color: var(--color-dead-pixel-400, #c6c6c6);
 }
 
@@ -1148,14 +1283,14 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 /* Calendar List Layout */
 .calendar-list {
   width: 100%;
-  max-width: 900px;
+  max-width: calc(var(--calendar-rem) * 56.25);
   margin: 0 auto;
 }
 
 .calendar-scroll-viewport {
   position: relative;
   overflow: hidden;
-  max-height: min(68vh, 900px);
+  max-height: 68vh;
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
@@ -1177,13 +1312,13 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 
 .calendar-list .event-item {
   display: flex;
-  gap: 2rem;
-  padding: 1.25rem 1.35rem;
+  gap: calc(var(--calendar-rem) * 2);
+  padding: calc(var(--calendar-rem) * 1.25) calc(var(--calendar-rem) * 1.35);
   border: 1px solid var(--signage-border-color, rgba(255, 255, 255, 0.1));
   background: var(--signage-surface-color, rgba(255, 255, 255, 0.05));
-  border-radius: 0.5rem;
+  border-radius: calc(var(--calendar-rem) * 0.5);
   box-shadow: 0 8px 25px -5px var(--signage-shadow-color, rgba(0, 0, 0, 0.1));
-  margin-bottom: 0.9rem;
+  margin-bottom: calc(var(--calendar-rem) * 0.9);
 }
 
 .calendar-list .event-item:last-child {
@@ -1191,13 +1326,13 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 }
 
 .calendar-list .event-date-time {
-  flex: 0 0 150px;
+  flex: 0 0 calc(var(--calendar-rem) * 9.375);
   text-align: right;
 }
 
 .calendar-list .event-date {
   display: block;
-  font-size: 1.2rem;
+  font-size: calc(var(--calendar-rem) * 1.2);
   font-weight: bold;
   color: var(--color-ripe-mango-700, #fcce4c);
   white-space: nowrap;
@@ -1205,9 +1340,9 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 
 .calendar-list .event-time {
   display: block;
-  font-size: 1rem;
+  font-size: calc(var(--calendar-rem) * 1);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
-  margin-top: 0.25rem;
+  margin-top: calc(var(--calendar-rem) * 0.25);
 }
 
 .calendar-list .event-details {
@@ -1215,16 +1350,16 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 }
 
 .calendar-list .event-title {
-  font-size: 1.4rem;
-  margin-bottom: 0.5rem;
+  font-size: calc(var(--calendar-rem) * 1.4);
+  margin-bottom: calc(var(--calendar-rem) * 0.5);
   display: block;
 }
 
 .calendar-list .event-location {
   display: block;
-  font-size: 1rem;
+  font-size: calc(var(--calendar-rem) * 1);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
-  margin-bottom: 0.5rem;
+  margin-bottom: calc(var(--calendar-rem) * 0.5);
 }
 
 .calendar-list .event-location::before {
@@ -1232,7 +1367,7 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 }
 
 .calendar-list .event-description {
-  font-size: 0.95rem;
+  font-size: calc(var(--calendar-rem) * 0.95);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
   line-height: 1.5;
 }
@@ -1240,7 +1375,7 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 /* Calendar Agenda Layout */
 .calendar-agenda {
   width: 100%;
-  max-width: 800px;
+  max-width: calc(var(--calendar-rem) * 50);
   margin: 0 auto;
 }
 
@@ -1252,27 +1387,27 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 .agenda-carousel-track {
   display: flex;
   width: 100%;
-  gap: 1.5rem;
+  gap: calc(var(--calendar-rem) * 1.5);
   will-change: transform;
 }
 
 .agenda-carousel-page {
-  flex: 0 0 calc(100% - 1.5rem);
-  min-width: calc(100% - 1.5rem);
+  flex: 0 0 calc(100% - var(--calendar-rem) * 1.5);
+  min-width: calc(100% - var(--calendar-rem) * 1.5);
 }
 
 .calendar-agenda .agenda-day {
-  margin-bottom: 2rem;
+  margin-bottom: calc(var(--calendar-rem) * 2);
 }
 
 .calendar-agenda .agenda-date {
-  font-size: 1.5rem;
+  font-size: calc(var(--calendar-rem) * 1.5);
   color: var(--color-ripe-mango-700, #fcce4c);
-  padding: 0.65rem 0.9rem;
+  padding: calc(var(--calendar-rem) * 0.65) calc(var(--calendar-rem) * 0.9);
   border: 1px solid rgba(252, 206, 76, 0.35);
   background: var(--signage-accent-surface-color, rgba(252, 206, 76, 0.1));
-  border-radius: 0.9rem;
-  margin-bottom: 1rem;
+  border-radius: calc(var(--calendar-rem) * 0.9);
+  margin-bottom: calc(var(--calendar-rem) * 1);
   display: inline-flex;
   white-space: nowrap;
 }
@@ -1285,15 +1420,15 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 
 .calendar-agenda .agenda-event {
   display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
+  grid-template-columns: calc(var(--calendar-rem) * 7) minmax(0, 1fr);
   align-items: start;
-  gap: 1rem 1.25rem;
-  padding: 1rem 1.1rem;
+  gap: calc(var(--calendar-rem) * 1) calc(var(--calendar-rem) * 1.25);
+  padding: calc(var(--calendar-rem) * 1) calc(var(--calendar-rem) * 1.1);
   border: 1px solid var(--signage-border-color, rgba(255, 255, 255, 0.08));
-  border-radius: 0.5rem;
+  border-radius: calc(var(--calendar-rem) * 0.5);
   background: var(--signage-surface-color, rgba(255, 255, 255, 0.04));
   box-shadow: 0 8px 25px -5px var(--signage-shadow-color, rgba(0, 0, 0, 0.1));
-  margin-bottom: 0.75rem;
+  margin-bottom: calc(var(--calendar-rem) * 0.75);
 }
 
 .calendar-agenda .agenda-event:last-child {
@@ -1310,13 +1445,13 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  width: 6.5rem;
-  min-width: 6.5rem;
-  padding: 0.45rem 0.7rem;
+  width: calc(var(--calendar-rem) * 6.5);
+  min-width: calc(var(--calendar-rem) * 6.5);
+  padding: calc(var(--calendar-rem) * 0.45) calc(var(--calendar-rem) * 0.7);
   border-radius: 999px;
   background: var(--signage-accent-surface-color, rgba(252, 206, 76, 0.12));
   color: var(--color-ripe-mango-700, #fcce4c);
-  font-size: 0.9rem;
+  font-size: calc(var(--calendar-rem) * 0.9);
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -1326,11 +1461,11 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 .calendar-agenda .agenda-event-details {
   min-width: 0;
   display: grid;
-  gap: 0.35rem;
+  gap: calc(var(--calendar-rem) * 0.35);
 }
 
 .calendar-agenda .event-title {
-  font-size: 1.2rem;
+  font-size: calc(var(--calendar-rem) * 1.2);
   line-height: 1.3;
   font-weight: 700;
 }
@@ -1338,8 +1473,8 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 .calendar-agenda .event-location {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  font-size: 0.9rem;
+  gap: calc(var(--calendar-rem) * 0.35);
+  font-size: calc(var(--calendar-rem) * 0.9);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
 }
 
@@ -1350,13 +1485,13 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 .agenda-card-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5rem;
+  gap: calc(var(--calendar-rem) * 1.5);
 }
 
 .agenda-card {
   min-height: 100%;
-  padding: 1.25rem;
-  border-radius: 0.5rem;
+  padding: calc(var(--calendar-rem) * 1.25);
+  border-radius: calc(var(--calendar-rem) * 0.5);
   background: var(--signage-surface-strong-color, rgba(255, 255, 255, 0.08));
   border: 1px solid var(--signage-border-color, rgba(255, 255, 255, 0.12));
   box-shadow: 0 8px 25px -5px var(--signage-shadow-color, rgba(0, 0, 0, 0.1));
@@ -1365,32 +1500,32 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 .agenda-card-meta {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin-bottom: 1rem;
+  gap: calc(var(--calendar-rem) * 0.35);
+  margin-bottom: calc(var(--calendar-rem) * 1);
 }
 
 .agenda-card-date {
-  font-size: 1rem;
+  font-size: calc(var(--calendar-rem) * 1);
   font-weight: 700;
   color: var(--color-ripe-mango-700, #fcce4c);
   white-space: nowrap;
 }
 
 .agenda-card-time {
-  font-size: 0.95rem;
+  font-size: calc(var(--calendar-rem) * 0.95);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
 }
 
 .agenda-card-title {
-  font-size: 1.35rem;
+  font-size: calc(var(--calendar-rem) * 1.35);
   line-height: 1.25;
-  margin: 0 0 0.75rem 0;
+  margin: 0 0 calc(var(--calendar-rem) * 0.75) 0;
 }
 
 .agenda-card-location {
-  font-size: 0.95rem;
+  font-size: calc(var(--calendar-rem) * 0.95);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
-  margin: 0 0 0.75rem 0;
+  margin: 0 0 calc(var(--calendar-rem) * 0.75) 0;
 }
 
 .agenda-card-location::before {
@@ -1398,7 +1533,11 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 }
 
 .agenda-card-description {
-  font-size: 0.95rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  font-size: calc(var(--calendar-rem) * 0.95);
   line-height: 1.5;
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
   margin: 0;
@@ -1407,20 +1546,23 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 /* Calendar Grid Layout */
 .calendar-grid {
   width: 100%;
-  max-width: 1200px;
+  max-width: calc(var(--calendar-rem) * 75);
   margin: 0 auto;
 }
 
 .calendar-grid .event-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(calc(var(--calendar-rem) * 17.5), 1fr)
+  );
+  gap: calc(var(--calendar-rem) * 1.5);
 }
 
 .calendar-grid .event-card {
   background: var(--signage-surface-color, rgba(255, 255, 255, 0.05));
-  border-radius: 0.5rem;
-  padding: 1.25rem;
+  border-radius: calc(var(--calendar-rem) * 0.5);
+  padding: calc(var(--calendar-rem) * 1.25);
   border: 1px solid var(--signage-border-color, rgba(255, 255, 255, 0.1));
   box-shadow: 0 8px 25px -5px var(--signage-shadow-color, rgba(0, 0, 0, 0.1));
   transition:
@@ -1437,33 +1579,33 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
-  padding-bottom: 0.75rem;
+  margin-bottom: calc(var(--calendar-rem) * 1);
+  padding-bottom: calc(var(--calendar-rem) * 0.75);
   border-bottom: 1px solid var(--signage-border-color, rgba(255, 255, 255, 0.1));
 }
 
 .calendar-grid .event-date {
-  font-size: 1rem;
+  font-size: calc(var(--calendar-rem) * 1);
   font-weight: bold;
   color: var(--color-ripe-mango-700, #fcce4c);
   white-space: nowrap;
 }
 
 .calendar-grid .event-time {
-  font-size: 0.9rem;
+  font-size: calc(var(--calendar-rem) * 0.9);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
 }
 
 .calendar-grid .event-title {
-  font-size: 1.3rem;
-  margin: 0 0 0.75rem 0;
+  font-size: calc(var(--calendar-rem) * 1.3);
+  margin: 0 0 calc(var(--calendar-rem) * 0.75) 0;
   line-height: 1.3;
 }
 
 .calendar-grid .event-location {
-  font-size: 0.9rem;
+  font-size: calc(var(--calendar-rem) * 0.9);
   color: var(--signage-muted-color, var(--color-dead-pixel-400, #c6c6c6));
-  margin: 0 0 0.5rem 0;
+  margin: 0 0 calc(var(--calendar-rem) * 0.5) 0;
 }
 
 .calendar-grid .event-location::before {
@@ -1471,7 +1613,7 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 }
 
 .calendar-grid .event-description {
-  font-size: 0.9rem;
+  font-size: calc(var(--calendar-rem) * 0.9);
   color: var(--signage-muted-color, var(--color-dead-pixel-600, #9a9a9a));
   line-height: 1.5;
   margin: 0;
@@ -1480,14 +1622,14 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
 /* Vertical Orientation Adjustments */
 body[data-orientation='vertical'] .calendar-list .event-item {
   flex-direction: column;
-  gap: 0.5rem;
+  gap: calc(var(--calendar-rem) * 0.5);
 }
 
 body[data-orientation='vertical'] .calendar-list .event-date-time {
   flex: 0 0 auto;
   text-align: left;
   display: flex;
-  gap: 1rem;
+  gap: calc(var(--calendar-rem) * 1);
 }
 
 body[data-orientation='vertical'] .calendar-grid .event-cards {
@@ -1500,7 +1642,7 @@ body[data-orientation='vertical'] .agenda-card-grid {
 
 body[data-orientation='vertical'] .calendar-agenda .agenda-event {
   grid-template-columns: 1fr;
-  gap: 0.75rem;
+  gap: calc(var(--calendar-rem) * 0.75);
 }
 
 body[data-orientation='vertical'] .calendar-agenda .agenda-event-time {
@@ -1770,6 +1912,7 @@ body[data-orientation='vertical'] .calendar-agenda .agenda-event-time {
 
 .tree-slide__header {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
 }
 
@@ -1792,7 +1935,7 @@ body[data-orientation='vertical'] .calendar-agenda .agenda-event-time {
 }
 
 .tree-slide__title {
-  font-size: clamp(3rem, 5.2vw, 7rem);
+  font-size: calc(clamp(3rem, 5.2vw, 7rem) * var(--fit, 1));
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.03em;
@@ -1994,7 +2137,7 @@ body[data-orientation='vertical'] .calendar-agenda .agenda-event-time {
   }
 
   .tree-slide__title {
-    font-size: clamp(2rem, 9cqw, 8rem);
+    font-size: calc(clamp(2rem, 9cqw, 8rem) * var(--fit, 1));
   }
 
   .tree-slide__eyebrow {

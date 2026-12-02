@@ -23,7 +23,7 @@ if ($isPreview) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" data-orientation="<?= $orientation ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -280,6 +280,81 @@ if ($isPreview) {
                     player.appendChild(slideEl);
                 });
 
+                this.fitSlides();
+            },
+
+            /**
+             * Choose the text size (--fit) of every slide so that its content
+             * fits the screen: too much text or too long words shrink, only the
+             * list template also grows if there are few cards. 1 is the size
+             * from the stylesheet.
+             */
+            fitSlides() {
+                const minFit = 0.3;
+                // below this size long words may break instead of shrinking further
+                const minFitForWords = 0.7;
+
+                document.querySelectorAll('.signage-slide').forEach((slide) => {
+                    const box = slide.querySelector('.template-slide, .calendar-grid, .tree-slide');
+
+                    if (!box) {
+                        return;
+                    }
+
+                    const styles = window.getComputedStyle(slide);
+                    const inner = slide.clientHeight
+                        - parseFloat(styles.paddingTop)
+                        - parseFloat(styles.paddingBottom);
+                    // .slide-content of a calendar is limited to 90 %
+                    const available = box.matches('.calendar-grid') ? inner * 0.9 : inner;
+
+                    if (available <= 0) {
+                        return;
+                    }
+
+                    const isTree = box.matches('.tree-slide');
+                    const words = Array.from(box.querySelectorAll(
+                        '.template-slide__title, .template-slide__highlight, .template-slide__caption,'
+                        + ' .template-slide__card-title, .template-slide__date-item dd,'
+                        + ' .agenda-card-title, .tree-slide__title'
+                    ));
+                    words.forEach((element) => {
+                        element.dataset.fitWords = '';
+                    });
+
+                    const hasTooLongWords = () => {
+                        slide.classList.add('is-measuring');
+                        const found = words.some((element) => element.scrollWidth > element.clientWidth + 1);
+                        slide.classList.remove('is-measuring');
+                        return found;
+                    };
+
+                    const fits = (fit) => {
+                        slide.style.setProperty('--fit', fit.toFixed(3));
+                        return (isTree || box.offsetHeight <= available + 1)
+                            && (fit <= minFitForWords || !hasTooLongWords());
+                    };
+
+                    let low = minFit;
+                    let high = box.matches('.template-slide--list') ? 1.4 : 1;
+
+                    if (fits(high)) {
+                        return;
+                    }
+
+                    for (let step = 0; step < 8; step++) {
+                        const middle = (low + high) / 2;
+
+                        if (fits(middle)) {
+                            low = middle;
+                        } else {
+                            high = middle;
+                        }
+                    }
+
+                    // a little less, so that rounding never breaks a word or line
+                    fits(low * 0.99);
+                });
             },
 
             getEffectiveBackground(slide) {
@@ -1771,6 +1846,10 @@ if ($isPreview) {
         // Initialize on page load
         document.addEventListener('DOMContentLoaded', () => {
             SignagePlayer.init();
+
+            // text sizes depend on the screen and on the loaded web fonts
+            window.addEventListener('resize', () => SignagePlayer.fitSlides());
+            document.fonts?.addEventListener?.('loadingdone', () => SignagePlayer.fitSlides());
         });
     </script>
 </body>
