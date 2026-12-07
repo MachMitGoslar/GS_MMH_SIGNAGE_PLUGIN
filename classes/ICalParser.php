@@ -110,7 +110,7 @@ class ICalParser
     /**
      * Parse iCal data into events array
      */
-    private static function parseIcal(string $icalData): array
+    public static function parseIcal(string $icalData): array
     {
         $events = [];
 
@@ -373,7 +373,7 @@ class ICalParser
     /**
      * Expand recurring events into individual occurrences within the active range.
      */
-    private static function expandEventsForRange(array $events, int $startTimestamp, int $endTimestamp): array
+    public static function expandEventsForRange(array $events, int $startTimestamp, int $endTimestamp): array
     {
         $expandedEvents = [];
 
@@ -528,7 +528,10 @@ class ICalParser
     ): bool {
         $freq = strtoupper($rule['FREQ'] ?? '');
         $interval = max(1, (int) ($rule['INTERVAL'] ?? 1));
-        $byDay = !empty($rule['BYDAY']) ? array_map('trim', explode(',', strtoupper($rule['BYDAY']))) : [];
+        // "+4MO" and "4MO" mean the same (RFC 5545 allows the sign)
+        $byDay = !empty($rule['BYDAY'])
+            ? array_map(fn ($day) => ltrim(trim($day), '+'), explode(',', strtoupper($rule['BYDAY'])))
+            : [];
         $byMonthDay = !empty($rule['BYMONTHDAY']) ? array_map('intval', explode(',', $rule['BYMONTHDAY'])) : [];
         $weekday = strtoupper(substr($occurrenceStart->format('D'), 0, 2));
         $baseWeekday = strtoupper(substr($baseStart->format('D'), 0, 2));
@@ -564,8 +567,17 @@ class ICalParser
                     return false;
                 }
 
+                // BYDAY and BYMONTHDAY together must both match ("Friday the 13th")
+                if (!empty($byDay) && !self::matchesMonthlyWeekday($occurrenceStart, $weekday, $byDay)) {
+                    return false;
+                }
+
                 if (!empty($byMonthDay)) {
                     return in_array((int) $occurrenceStart->format('j'), $byMonthDay, true);
+                }
+
+                if (!empty($byDay)) {
+                    return true;
                 }
 
                 return (int) $occurrenceStart->format('j') === (int) $baseStart->format('j');
@@ -581,6 +593,21 @@ class ICalParser
         }
 
         return false;
+    }
+
+    /**
+     * BYDAY of a monthly rule: "MO" (every Monday of the month), "2MO" (the
+     * second Monday) or "-1FR" (the last Friday).
+     *
+     * @param array<int, string> $byDay
+     */
+    private static function matchesMonthlyWeekday(DateTimeImmutable $date, string $weekday, array $byDay): bool
+    {
+        $day = (int) $date->format('j');
+        $fromStart = intdiv($day - 1, 7) + 1;
+        $fromEnd = -(intdiv((int) $date->format('t') - $day, 7) + 1);
+
+        return array_intersect([$weekday, $fromStart . $weekday, $fromEnd . $weekday], $byDay) !== [];
     }
 
     /**
