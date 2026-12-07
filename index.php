@@ -22,9 +22,16 @@ require_once __DIR__ . '/classes/SlideLook.php';
 require_once __DIR__ . '/classes/TemplateFigures.php';
 require_once __DIR__ . '/classes/AccessController.php';
 require_once __DIR__ . '/classes/ChristmasTree.php';
+require_once __DIR__ . '/classes/HoroscopeSlide.php';
 require_once __DIR__ . '/classes/ChannelSchedule.php';
 
 Kirby::plugin('gs-mmh/gs-mmh-signage-plugin', [
+    'options' => [
+        // daily Goslarer Horoskope (HoroscopeSlide)
+        'cache.horoscope' => true,
+        'horoscope.url' => HoroscopeSlide::DEFAULT_URL,
+    ],
+
     /**
      * Custom Panel Fields
      */

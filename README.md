@@ -290,6 +290,30 @@ the action (`ChristmasTree::sanitize()`), all text is escaped in the player.
 
 The DreamForm action is only registered when DreamForm is installed.
 
+### 5. Goslarer Horoskope
+
+The daily horoscopes of the twelve Goslar signs, the same ones the Goslar App
+shows (`/app/horoskope` of the web plugin).
+
+- **Source:** n8n webhook, option `gs-mmh.gs-mmh-signage-plugin.horoscope.url`.
+  Fetched once a day and kept in the plugin cache `horoscope`. If the webhook
+  fails, the last good day stays on screen and the webhook is asked again after
+  10 minutes at the earliest. Without any data the slide is left out.
+- **Pictures:** `public/assets/pngs/hk_*.png` of the site.
+- **On screen:** *Sternzeichen pro Durchlauf* signs (default 2), each for
+  *Sekunden pro Sternzeichen* (default 30), with picture, text and the five
+  ratings. The first pass starts at a sign derived from the clock, every
+  further pass continues with the next signs, so over the day every sign comes
+  up. All signs are rendered on top of each other, so the text size fits the
+  longest one.
+- **App advert:** QR code with „Dein Sternzeichen nicht dabei? Mehr in der
+  Goslar App!“ (texts editable). Links to *Link hinter dem QR-Code*, else to the
+  site page `goslar-apps`.
+- **Reload:** the date of the horoscopes is part of the content revision, so
+  screens reload when the new day arrives.
+
+**Auto duration:** signs per pass × seconds per sign + 2 s.
+
 ## Frontend Player
 
 The player runs client-side JavaScript with:

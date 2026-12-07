@@ -88,6 +88,7 @@ class DurationCalculator
             'video' => self::calculateVideoDuration($slide),
             'calendar' => self::calculateCalendarDuration($slide),
             'christmas_tree' => self::calculateChristmasTreeDuration($slide),
+            HoroscopeSlide::SLIDE_TYPE => HoroscopeSlide::duration($slide),
             default => 10
         };
 
@@ -110,6 +111,8 @@ class DurationCalculator
             'video' => self::getVideoCalculationDetails($slide),
             'calendar' => self::getCalendarCalculationDetails($slide),
             'christmas_tree' => self::getChristmasTreeCalculationDetails($slide),
+            HoroscopeSlide::SLIDE_TYPE => 'Horoskope: ' . HoroscopeSlide::signsPerRound($slide) . ' Zeichen × '
+                . HoroscopeSlide::secondsPerSign($slide) . ' s + ' . HoroscopeSlide::INTRO_SECONDS . ' s',
             default => 'Default: 10 seconds'
         };
     }

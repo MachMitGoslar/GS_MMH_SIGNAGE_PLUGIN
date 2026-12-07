@@ -69,6 +69,7 @@ if ($isPreview) {
                 activeAnimation: null,
                 treeCursor: {},
                 treeLastPoints: {},
+                horoscopeCursor: {},
                 slideTimeout: null,
                 syncIntervalId: null,
                 redirectTimeoutId: null,
@@ -261,12 +262,15 @@ if ($isPreview) {
 
                     // Render content
                     const contentWrapper = document.createElement('div');
-                    contentWrapper.className = slide.type === 'template'
+                    contentWrapper.className = slide.type === 'template' || slide.type === 'horoscope'
                         ? 'slide-content slide-content--template'
                         : slide.type === 'christmas_tree'
                             ? 'slide-content slide-content--tree'
                             : 'slide-content';
                     contentWrapper.innerHTML = this.renderSlideContent(slide);
+                    if (slide.type === 'horoscope') {
+                        slideEl.horoscopeData = slide.horoscope || null;
+                    }
                     if (slide.type === 'christmas_tree') {
                         slideEl.treeData = slide.christmas_tree || null;
                         // a photo/video background (e.g. the MMH interior) shows through a tinted glass layer
@@ -316,7 +320,7 @@ if ($isPreview) {
                     const words = Array.from(box.querySelectorAll(
                         '.template-slide__title, .template-slide__highlight, .template-slide__caption,'
                         + ' .template-slide__card-title, .template-slide__date-item dd,'
-                        + ' .agenda-card-title, .tree-slide__title'
+                        + ' .agenda-card-title, .tree-slide__title, .horoscope-card__name'
                     ));
                     words.forEach((element) => {
                         element.dataset.fitWords = '';
@@ -541,6 +545,8 @@ if ($isPreview) {
                   return this.renderCanvaSlide(slide.canva);
                 case 'christmas_tree':
                   return this.renderChristmasTreeSlide(slide.christmas_tree);
+                case 'horoscope':
+                  return this.renderHoroscopeSlide(slide.horoscope, slide.scheme);
                 case 'blocks':
                   // removed slide type: until the content migration has made
                   // it a "Bild" template only its background is shown
@@ -1182,6 +1188,118 @@ if ($isPreview) {
                 `;
             },
 
+            /**
+             * Goslarer Horoskope: all signs are rendered on top of each other
+             * (so fitSlides sizes the text for the longest one), the player
+             * then shows a few of them per pass (startHoroscope).
+             */
+            renderHoroscopeSlide(horoscope, scheme) {
+                const theme = scheme === 'light' ? 'light' : 'dark';
+                const signs = horoscope?.signs || [];
+
+                if (signs.length === 0) {
+                    return `<div class="template-slide template-slide--${theme} horoscope-slide horoscope-slide--empty">
+                        <p class="template-slide__label">Goslarer Horoskope</p>
+                        <p class="horoscope-slide__date">Heute sind keine Horoskope da.</p>
+                    </div>`;
+                }
+
+                const max = horoscope.attribute_max || 8;
+                const qr = typeof horoscope.qr === 'string' && horoscope.qr.startsWith('<svg') ? horoscope.qr : '';
+                const cards = signs.map((sign, index) => {
+                    const meta = [sign.zodiac, sign.span].filter(Boolean).map((part) => this.escapeHtml(part)).join(' · ');
+                    const attributes = (sign.attributes || []).map((attribute) => {
+                        const pips = Array.from({ length: max }, (_, i) => `<i${i < attribute.value ? ' class="is-on"' : ''}></i>`).join('');
+
+                        return `<div class="horoscope-card__attribute">
+                            <dt>${this.escapeHtml(attribute.label)}</dt>
+                            <dd aria-label="${attribute.value} von ${max}">${pips}</dd>
+                        </div>`;
+                    }).join('');
+
+                    return `<article class="horoscope-card" data-index="${index}">
+                        <img class="horoscope-card__image" src="${this.escapeHtml(sign.image || '')}" alt="">
+                        <div class="horoscope-card__body">
+                            <h1 class="horoscope-card__name">${this.escapeHtml(sign.name || sign.zodiac || '')}</h1>
+                            ${meta ? `<p class="horoscope-card__meta">${meta}</p>` : ''}
+                            <p class="horoscope-card__text">${this.escapeHtml(sign.text || '')}</p>
+                            ${attributes ? `<dl class="horoscope-card__attributes">${attributes}</dl>` : ''}
+                        </div>
+                    </article>`;
+                }).join('');
+
+                return `
+                    <div class="template-slide template-slide--${theme} horoscope-slide">
+                        <header class="horoscope-slide__head">
+                            <p class="template-slide__label">Goslarer Horoskope</p>
+                            <p class="horoscope-slide__date">${this.escapeHtml(horoscope.date_label || '')}</p>
+                        </header>
+                        <div class="horoscope-slide__deck">${cards}</div>
+                        <footer class="horoscope-slide__footer">
+                            <div class="horoscope-slide__progress" aria-hidden="true"></div>
+                            ${qr ? `<div class="horoscope-slide__app">
+                                <div class="horoscope-slide__qr">${qr}</div>
+                                <div class="horoscope-slide__app-text">
+                                    <p class="horoscope-slide__app-title">${this.escapeHtml(horoscope.qr_title || '')}</p>
+                                    <p class="horoscope-slide__app-hint">${this.escapeHtml(horoscope.qr_text || '')}</p>
+                                </div>
+                            </div>` : ''}
+                        </footer>
+                    </div>
+                `;
+            },
+
+            /**
+             * Shows the next few signs of the day, one after another. The first
+             * pass starts at a sign derived from the clock, every further pass
+             * continues where the last one stopped, so over the day every sign
+             * comes up. Returns a handle with cancel().
+             */
+            startHoroscope(slideEl, configuredDuration) {
+                const horoscope = slideEl.horoscopeData || {};
+                const cards = Array.from(slideEl.querySelectorAll('.horoscope-card'));
+                const progress = slideEl.querySelector('.horoscope-slide__progress');
+                const timers = [];
+                const handle = {
+                    cancel() {
+                        timers.forEach((timer) => clearTimeout(timer));
+                    },
+                };
+
+                if (cards.length === 0) {
+                    return handle;
+                }
+
+                const slideId = slideEl.dataset.slideId;
+                const count = Math.min(Math.max(1, horoscope.signs_per_round || 2), cards.length);
+                const cursor = this.state.horoscopeCursor[slideId]
+                    ?? (Math.floor(Date.now() / 60000) * count) % cards.length;
+                const batch = Array.from({ length: count }, (_, i) => (cursor + i) % cards.length);
+                this.state.horoscopeCursor[slideId] = (cursor + count) % cards.length;
+
+                if (progress) {
+                    progress.innerHTML = batch.map(() => '<span></span>').join('');
+                }
+                const steps = progress ? Array.from(progress.children) : [];
+                const stepMs = configuredDuration / count;
+
+                const show = (step) => {
+                    cards.forEach((card, index) => card.classList.toggle('is-active', index === batch[step]));
+                    steps.forEach((dot, index) => {
+                        dot.classList.toggle('is-done', index < step);
+                        dot.classList.toggle('is-active', index === step);
+                    });
+                    steps[step]?.style.setProperty('--step-duration', `${stepMs}ms`);
+                };
+
+                show(0);
+                for (let step = 1; step < count; step++) {
+                    timers.push(setTimeout(() => show(step), step * stepMs));
+                }
+
+                return handle;
+            },
+
             treeBallMarkup(greeting, point, color, index) {
                 const stringLength = 22 + (index % 3) * 9;
                 const radius = 25;
@@ -1673,6 +1791,11 @@ if ($isPreview) {
 
                 if (slideEl.treeData) {
                     this.state.activeAnimation = this.startChristmasTree(slideEl, configuredDuration);
+                    return configuredDuration;
+                }
+
+                if (slideEl.horoscopeData) {
+                    this.state.activeAnimation = this.startHoroscope(slideEl, configuredDuration);
                     return configuredDuration;
                 }
 
