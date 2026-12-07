@@ -1412,7 +1412,14 @@ class AccessController
 
                     // Slides from combined channels keep their own channel's
                     // default background.
-                    $slidesData[] = self::getSlideData($slide, $index > 0 ? $slideChannel : null, $slideChannel);
+                    $slideData = self::getSlideData($slide, $index > 0 ? $slideChannel : null, $slideChannel);
+
+                    // without horoscopes (webhook never answered) the slide is left out
+                    if (($slideData['type'] ?? null) === HoroscopeSlide::SLIDE_TYPE && empty($slideData['horoscope'])) {
+                        continue;
+                    }
+
+                    $slidesData[] = $slideData;
                 }
             }
         }
@@ -1494,6 +1501,11 @@ class AccessController
 
             case ChristmasTree::SLIDE_TYPE:
                 $baseData['christmas_tree'] = ChristmasTree::data($slide);
+
+                break;
+
+            case HoroscopeSlide::SLIDE_TYPE:
+                $baseData['horoscope'] = HoroscopeSlide::data($slide);
 
                 break;
         }
@@ -1649,7 +1661,8 @@ class AccessController
             $previewSlide = kirby()->page(SlideLibrary::POOL_ID . '/' . $preview['slide']);
             if ($previewSlide) {
                 $parts[] = 'slide:' . $previewSlide->id() . ':' . $previewSlide->modified('U')
-                    . ':' . ChristmasTree::revision($previewSlide);
+                    . ':' . ChristmasTree::revision($previewSlide)
+                    . ':' . HoroscopeSlide::revision($previewSlide);
             }
         }
 
@@ -1663,7 +1676,8 @@ class AccessController
 
             foreach (SlideLibrary::slidesOf($channel) as $slide) {
                 $parts[] = 'slide:' . $slide->id() . ':' . $slide->modified('U')
-                    . ':' . ChristmasTree::revision($slide);
+                    . ':' . ChristmasTree::revision($slide)
+                    . ':' . HoroscopeSlide::revision($slide);
             }
         }
 

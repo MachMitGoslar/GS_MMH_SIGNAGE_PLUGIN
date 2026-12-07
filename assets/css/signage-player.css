@@ -2177,3 +2177,309 @@ body[data-orientation='vertical'] .calendar-agenda .agenda-event-time {
     transition-duration: 0.01s;
   }
 }
+
+/* Goslarer Horoskope (slide type "horoscope"): one sign at a time, all signs
+   stacked in one grid cell so the slide is sized for the longest text. */
+.horoscope-slide {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(1.6rem * var(--fit, 1));
+  width: 100%;
+  /* min-height, not height: too much text makes the box taller, so
+     fitSlides notices and shrinks it */
+  min-height: 100%;
+  --horoscope-accent: var(--template-accent);
+}
+
+/* the accent of the light look is too pale for text on yellow */
+.template-slide--light.horoscope-slide {
+  --horoscope-accent: var(--template-text);
+}
+
+.horoscope-slide__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.horoscope-slide__date {
+  margin: 0;
+  color: var(--template-muted);
+  font-size: calc(1.5rem * var(--fit, 1));
+  font-weight: 800;
+}
+
+.horoscope-slide__deck {
+  display: grid;
+  align-items: center;
+}
+
+.horoscope-card {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.38fr) minmax(0, 1fr);
+  align-items: center;
+  gap: calc(3rem * var(--fit, 1));
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(1.2rem);
+  transition:
+    opacity 0.8s ease,
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+    visibility 0s linear 0.8s;
+}
+
+/* before the player starts (preview, measuring) the first sign is shown */
+.horoscope-slide__deck:not(:has(.is-active)) .horoscope-card:first-child,
+.horoscope-card.is-active {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.8s ease 0.3s,
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s,
+    visibility 0s;
+}
+
+.horoscope-card__image {
+  display: block;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 1.2rem 2.4rem rgb(0 0 0 / 28%));
+}
+
+.horoscope-card__body {
+  display: grid;
+  gap: calc(1rem * var(--fit, 1));
+  min-width: 0;
+}
+
+.slide-content .horoscope-card__name {
+  margin: 0;
+  font-size: calc(4.4rem * var(--fit, 1));
+  font-weight: 900;
+  line-height: 0.95;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+.horoscope-card__meta {
+  margin: 0;
+  color: var(--horoscope-accent);
+  font-size: calc(1.6rem * var(--fit, 1));
+  font-weight: 800;
+}
+
+.horoscope-card__text {
+  margin: 0;
+  max-width: 62ch;
+  font-size: calc(1.75rem * var(--fit, 1));
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.horoscope-card__attributes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: calc(1.2rem * var(--fit, 1));
+  margin: calc(0.6rem * var(--fit, 1)) 0 0;
+}
+
+.horoscope-card__attribute {
+  display: grid;
+  gap: calc(0.45rem * var(--fit, 1));
+}
+
+.horoscope-card__attribute dt {
+  color: var(--template-muted);
+  font-size: calc(1.05rem * var(--fit, 1));
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.horoscope-card__attribute dd {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: calc(0.22rem * var(--fit, 1));
+  margin: 0;
+}
+
+.horoscope-card__attribute i {
+  display: block;
+  height: calc(0.7rem * var(--fit, 1));
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.18;
+}
+
+.horoscope-card__attribute i.is-on {
+  background: var(--horoscope-accent);
+  opacity: 1;
+}
+
+.horoscope-slide__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  min-height: calc(1rem * var(--fit, 1));
+}
+
+.horoscope-slide__progress {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.horoscope-slide__progress span {
+  position: relative;
+  width: 4rem;
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.horoscope-slide__progress span.is-done,
+.horoscope-slide__progress span.is-active {
+  opacity: 1;
+  background: rgb(127 127 127 / 35%);
+}
+
+.horoscope-slide__progress span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--horoscope-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.horoscope-slide__progress span.is-done::after {
+  transform: none;
+}
+
+.horoscope-slide__progress span.is-active::after {
+  animation: horoscope-progress var(--step-duration, 30s) linear forwards;
+}
+
+@keyframes horoscope-progress {
+  to {
+    transform: none;
+  }
+}
+
+.horoscope-slide__app {
+  display: flex;
+  align-items: center;
+  gap: calc(1.2rem * var(--fit, 1));
+  margin-left: auto;
+}
+
+.horoscope-slide__qr {
+  flex: none;
+  width: calc(8.5rem * var(--fit, 1));
+  padding: calc(0.5rem * var(--fit, 1));
+  background: #ffffff;
+  border-radius: 0.4rem;
+}
+
+.horoscope-slide__qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.horoscope-slide__app-text {
+  max-width: 24rem;
+}
+
+.horoscope-slide__app-title {
+  margin: 0;
+  font-size: calc(1.6rem * var(--fit, 1));
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.horoscope-slide__app-hint {
+  margin: calc(0.35rem * var(--fit, 1)) 0 0;
+  color: var(--horoscope-accent);
+  font-size: calc(1.2rem * var(--fit, 1));
+  font-weight: 800;
+}
+
+/* Portrait: picture above the text */
+body[data-orientation='vertical'] .horoscope-card {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: calc(2rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-card__image {
+  width: min(70%, 34rem);
+}
+
+body[data-orientation='vertical'] .slide-content .horoscope-card__name {
+  font-size: calc(5.4rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-card__meta {
+  font-size: calc(2rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-card__text {
+  font-size: calc(2.3rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-slide__date {
+  font-size: calc(1.8rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-card__body {
+  width: 100%;
+}
+
+body[data-orientation='vertical'] .horoscope-card__attributes {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+body[data-orientation='vertical'] .horoscope-card__attribute dt {
+  font-size: calc(1.2rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-slide__footer {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+
+body[data-orientation='vertical'] .horoscope-slide__app {
+  margin-left: 0;
+}
+
+body[data-orientation='vertical'] .horoscope-slide__app-text {
+  max-width: none;
+}
+
+body[data-orientation='vertical'] .horoscope-slide__app-title {
+  font-size: calc(2rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-slide__app-hint {
+  font-size: calc(1.5rem * var(--fit, 1));
+}
+
+body[data-orientation='vertical'] .horoscope-slide__qr {
+  width: calc(11rem * var(--fit, 1));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .horoscope-card,
+  .horoscope-card.is-active {
+    transform: none;
+    transition: none;
+  }
+}

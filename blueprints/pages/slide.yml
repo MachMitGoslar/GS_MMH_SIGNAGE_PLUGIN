@@ -34,6 +34,7 @@ tabs:
                   video: Vollbild-Video
                   calendar: Kalender / Termine
                   christmas_tree: Weihnachtsbaum (Grüße)
+                  horoscope: Goslarer Horoskope (täglich)
                 default: template
                 required: true
                 help: Wählen Sie den Inhaltstyp für diese Folie
@@ -519,6 +520,67 @@ tabs:
             limit: 20
             when:
               slide_type: christmas_tree
+
+          horoscope_content:
+            type: fields
+            fields:
+              horoscope_info:
+                label: Goslarer Horoskope
+                type: info
+                theme: info
+                text: Die Horoskope kommen jeden Tag automatisch (dieselben wie in der Goslar App). Pro Durchlauf erscheinen ein paar Sternzeichen, beim nächsten Durchlauf geht es mit den folgenden weiter.
+              horoscope_signs_per_round:
+                label: Sternzeichen pro Durchlauf
+                type: number
+                default: 2
+                min: 1
+                max: 4
+                width: 1/2
+              horoscope_seconds_per_sign:
+                label: Sekunden pro Sternzeichen
+                type: number
+                default: 30
+                min: 10
+                max: 60
+                after: Sek.
+                width: 1/2
+                help: Die Texte sind lang, 30 Sekunden reichen zum Lesen.
+              horoscope_qr:
+                label: Hinweis auf die Goslar App
+                type: toggle
+                default: true
+                text:
+                  - Aus
+                  - QR-Code zeigen
+                width: 1/2
+              horoscope_qr_link:
+                label: Link hinter dem QR-Code
+                type: link
+                options:
+                  - page
+                  - url
+                width: 1/2
+                help: Leer = Seite „Goslar Apps“ der Website.
+                when:
+                  horoscope_qr: true
+              horoscope_qr_title:
+                label: Text neben dem QR-Code
+                type: text
+                placeholder: Dein Sternzeichen nicht dabei? Mehr in der Goslar App!
+                maxlength: 70
+                width: 1/2
+                when:
+                  horoscope_qr: true
+              horoscope_qr_text:
+                label: Zeile darunter
+                type: text
+                placeholder: Hier QR-Code scannen
+                maxlength: 40
+                width: 1/2
+                when:
+                  horoscope_qr: true
+            when:
+              slide_type: horoscope
 
       - width: 1/3
         sections:
