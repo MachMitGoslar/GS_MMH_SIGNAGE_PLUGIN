@@ -500,7 +500,14 @@ if ($isPreview) {
                 });
 
                 navigator.serviceWorker.ready
-                    .then((registration) => registration.active?.postMessage({ type: 'precache', urls: [...urls] }))
+                    .then((registration) => registration.active?.postMessage({
+                        type: 'precache',
+                        urls: [...urls],
+                        // page and content are stored as well: the very first
+                        // visit is not controlled by the service worker yet
+                        page: window.location.href.split('#')[0],
+                        content: new URL(`${this.config.apiBase}/content/${this.config.screenSlug}`, origin).href,
+                    }))
                     .catch(() => {});
             },
 

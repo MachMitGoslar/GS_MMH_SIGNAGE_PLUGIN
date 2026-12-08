@@ -16,7 +16,7 @@ importScripts('/signage/assets/js/signage-offline.js');
 
 const { limits, parseRange, isPlayerPath } = self.SignageOffline;
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL_CACHE = `signage-shell-${VERSION}`;
 const CONTENT_CACHE = `signage-content-${VERSION}`;
 const MEDIA_CACHE = `signage-media-${VERSION}`;
@@ -47,13 +47,18 @@ self.addEventListener('activate', event => {
 /**
  * fetch() that gives up after NETWORK_TIMEOUT; server errors (5xx) count as
  * failure too, so a proxy error page never replaces the cached copy.
+ *
+ * The request is passed on unchanged (no init object): Safari refuses to
+ * copy a navigation request with options, which made every page load fail.
  */
 async function fetchWithTimeout(request) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT);
+  let timer;
+  const timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), NETWORK_TIMEOUT);
+  });
 
   try {
-    const response = await fetch(request, { signal: controller.signal });
+    const response = await Promise.race([fetch(request), timeout]);
     if (response.status >= 500) {
       throw new Error(`HTTP ${response.status}`);
     }
@@ -62,6 +67,48 @@ async function fetchWithTimeout(request) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Safari does not accept a redirected response as answer to a navigation:
+ * hand out a fresh copy without the redirect flag.
+ */
+async function withoutRedirect(response) {
+  if (!response.redirected) {
+    return response;
+  }
+
+  return new Response(await response.blob(), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
+/**
+ * Shown instead of the browser's error page when the player page was never
+ * stored: it tries again by itself, so a kiosk never gets stuck.
+ */
+function offlinePage() {
+  const html = `<!DOCTYPE html>
+<html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keine Verbindung</title>
+<style>html,body{height:100%;margin:0;background:#000;color:#ccc;font:2vmin/1.4 system-ui,sans-serif;display:grid;place-items:center;text-align:center}</style>
+</head><body><div><p>Keine Verbindung zum Server.</p><p>Neuer Versuch in wenigen Sekunden …</p></div>
+<script>
+
+const retry = () => location.reload();
+setTimeout(retry, 15000);
+addEventListener('online', retry);
+</script></body></html>`;
+
+  return new Response(html, {
+    status: 503,
+    headers: {
+      'Content-Type': 'text/html; charset=UTF-8',
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 function cacheKey(url) {
@@ -93,6 +140,7 @@ function markOffline(response) {
 async function networkFirst(event, cacheName, markFallback) {
   const cache = await caches.open(cacheName);
   const key = cacheKey(event.request.url);
+  const isPage = event.request.mode === 'navigate';
 
   try {
     const response = await fetchWithTimeout(event.request);
@@ -100,11 +148,14 @@ async function networkFirst(event, cacheName, markFallback) {
       await cache.put(key, response.clone());
     }
 
-    return response;
+    return isPage ? withoutRedirect(response) : response;
   } catch (error) {
     const cached = await cache.match(key);
     if (cached) {
-      return markFallback ? markOffline(cached) : cached;
+      return markFallback ? markOffline(cached) : withoutRedirect(cached);
+    }
+    if (isPage) {
+      return offlinePage();
     }
 
     throw error;
@@ -213,6 +264,36 @@ self.addEventListener('fetch', event => {
 });
 
 /**
+ * Stores the player page and its content JSON right away. The first visit
+ * is not controlled by the service worker yet, so without this a restart
+ * without connection after a single visit had nothing to show.
+ */
+async function storeShell(page, content) {
+  const entries = [
+    [SHELL_CACHE, page],
+    [CONTENT_CACHE, content],
+  ].filter(([, url]) => typeof url === 'string' && url !== '');
+
+  for (const [cacheName, url] of entries) {
+    const key = cacheKey(url);
+    if (new URL(key).origin !== self.location.origin) {
+      continue;
+    }
+
+    try {
+      const response = await fetchWithTimeout(
+        new Request(key, { credentials: 'same-origin' })
+      );
+      if (response.status === 200 && !response.redirected) {
+        await (await caches.open(cacheName)).put(key, response);
+      }
+    } catch (error) {
+      console.warn('[signage-sw] not stored:', key, error?.message);
+    }
+  }
+}
+
+/**
  * Fetches every file of the programme into the media cache (one after
  * another, to spare the server) and removes media no longer used.
  */
@@ -266,6 +347,8 @@ self.addEventListener('message', event => {
   const data = event.data ?? {};
 
   if (data.type === 'precache' && Array.isArray(data.urls)) {
-    event.waitUntil(precache(data.urls));
+    event.waitUntil(
+      storeShell(data.page, data.content).then(() => precache(data.urls))
+    );
   }
 });
