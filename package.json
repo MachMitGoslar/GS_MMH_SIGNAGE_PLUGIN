@@ -8,6 +8,7 @@
     "format:check": "prettier --check \"**/*.{js,vue}\"",
     "lint": "npm run format:check && ddev composer run lint",
     "lint:frontend": "npm run format:check",
+    "test:js": "node --test \"tests/js/*.test.js\"",
     "pre-push": "npm run lint && npm run build",
     "prepare": "npm run build"
   },

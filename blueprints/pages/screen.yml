@@ -238,6 +238,13 @@ columns:
               **Status:** {{ page.statusLabel }}
               **Ausrichtung:** {{ page.optionLabel('orientation') }}
 
+          player_status:
+            type: info
+            label: Verbindung der Player
+            theme: info
+            text: "{{ page.playerStatusInfo }}"
+            help: Player fragen alle 15 Sekunden nach Änderungen. Ohne Verbindung zeigen sie den letzten Stand weiter und melden den Ausfall beim nächsten Kontakt.
+
           preview_button:
             type: info
             text: |
