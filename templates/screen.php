@@ -42,7 +42,9 @@ if ($isPreview) {
 
     <div id="signage-player"></div>
     <div class="loading" id="loading-indicator"></div>
+    <div id="offline-indicator" aria-hidden="true"></div>
 
+    <script src="<?= url('signage/assets/js/signage-offline.js') ?>"></script>
     <script>
         /**
          * Signage Player
@@ -55,9 +57,25 @@ if ($isPreview) {
                 apiBase: '<?= url('api/signage') ?>',
                 onboardingUrl: '<?= url('signage') ?>',
                 standbyLogoUrl: '<?= url('/assets/svg/machmit-logo.svg') ?>',
+                serviceWorkerUrl: '<?= url('signage/sw.js') ?>',
                 requiresAccessControl: <?= !$isPreview && $page->whitelist_enabled()->toBool() ? 'true' : 'false' ?>,
+                isPreview: <?= $isPreview ? 'true' : 'false' ?>,
                 previewQuery: <?= json_encode($previewQuery) ?>,
-                syncInterval: 1000, // Check access changes every second
+                // ask for changes (and access) every 15 s; after failures the
+                // wait grows step by step up to 5 min (SignageOffline.backoffDelay)
+                syncInterval: 15000,
+                requestTimeout: 8000,
+                // longer than the service worker's network timeout (6 s): it
+                // answers with the cached programme before the player gives up
+                contentTimeout: 12000,
+                // two failed contacts in a row = offline (embeds are skipped …)
+                offlineAfterFailures: 2,
+                // the offline dot appears after this long without a connection
+                indicatorAfter: 120000,
+                // offline: re-check active hours, past events, horoscope date
+                tickInterval: 30000,
+                // re-send the media list to the service worker (finish downloads)
+                precacheInterval: 600000,
             },
 
             state: {
@@ -65,13 +83,20 @@ if ($isPreview) {
                 accessStatus: null,
                 contentData: null,
                 contentRevision: null,
+                contentFromCache: false,
+                renderKey: null,
                 currentSlideIndex: 0,
                 activeAnimation: null,
                 treeCursor: {},
                 treeLastPoints: {},
                 horoscopeCursor: {},
                 slideTimeout: null,
-                syncIntervalId: null,
+                syncTimeoutId: null,
+                syncing: false,
+                failures: 0,
+                offline: false,
+                offlineSince: null,
+                lastPrecache: 0,
                 redirectTimeoutId: null,
             },
 
@@ -79,20 +104,34 @@ if ($isPreview) {
              * Initialize player
              */
             async init() {
+                this.registerServiceWorker();
 
-                if (!this.config.requiresAccessControl) {
-                    await this.loadContent();
-                    this.startSync();
+                if (!this.config.isPreview) {
+                    // device id: access control and the "last seen" list in the panel
+                    this.state.uuid = this.getOrCreateUUID();
+                }
+
+                window.addEventListener('online', () => this.syncNow());
+                setInterval(() => this.tick(), this.config.tickInterval);
+
+                this.showLoading(true);
+                await this.heartbeat();
+                this.showLoading(false);
+            },
+
+            /**
+             * The service worker keeps page, content and media for offline use.
+             * Not in the panel preview.
+             */
+            registerServiceWorker() {
+                if (this.config.isPreview || !('serviceWorker' in navigator) || !window.isSecureContext) {
                     return;
                 }
 
-                // Generate or retrieve device UUID
-                this.state.uuid = this.getOrCreateUUID();
-
-                // Check access
-                await this.checkAccess();
-
-                this.startSync();
+                navigator.serviceWorker
+                    .register(this.config.serviceWorkerUrl, { scope: '/' })
+                    .catch((error) => console.warn('⚠️ Service worker not registered:', error));
+                navigator.storage?.persist?.().catch(() => {});
             },
 
             /**
@@ -126,110 +165,352 @@ if ($isPreview) {
             },
 
             /**
-             * Check access with server
+             * fetch() with timeout. Network errors, timeouts and HTTP errors
+             * throw – the caller keeps the last good state.
              */
-            async checkAccess() {
+            async request(url, options = {}, timeout = this.config.requestTimeout) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), timeout);
+
                 try {
-                    this.showLoading(true);
+                    const response = await fetch(url, { ...options, signal: controller.signal, cache: 'no-store' });
+                    if (!response.ok && response.status !== 304) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
 
-                    const response = await fetch(this.config.apiBase + '/check-access', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify({
-                            screen: this.config.screenSlug,
-                            uuid: this.state.uuid,
-                        }),
-                    });
+                    return response;
+                } finally {
+                    clearTimeout(timer);
+                }
+            },
 
-                    const data = await response.json();
-                    this.state.accessStatus = data.access;
+            async requestJson(url, options = {}) {
+                const response = await this.request(url, options);
 
+                return response.json();
+            },
 
-                    if (data.access === 'granted') {
+            /**
+             * One contact with the server: access (if required) and the content
+             * revision; loads the content only if it changed. Failures never
+             * replace what the screen shows.
+             */
+            async heartbeat() {
+                if (this.state.syncing) {
+                    return;
+                }
+
+                this.state.syncing = true;
+                const offlineSeconds = this.state.offlineSince
+                    ? Math.round((Date.now() - this.state.offlineSince) / 1000)
+                    : 0;
+
+                try {
+                    let revision;
+
+                    if (this.config.requiresAccessControl) {
+                        const data = await this.requestJson(this.config.apiBase + '/check-access', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                screen: this.config.screenSlug,
+                                uuid: this.state.uuid,
+                                offline_seconds: offlineSeconds || undefined,
+                            }),
+                        });
+
+                        if (!['granted', 'pending', 'denied'].includes(data?.access)) {
+                            throw new Error('Unexpected access answer');
+                        }
+
+                        this.state.accessStatus = data.access;
+
+                        if (data.access !== 'granted') {
+                            this.markOnline();
+                            data.access === 'pending' ? this.showAccessPending() : this.showAccessDenied(data.message);
+                            return;
+                        }
                         if (data.message && data.message !== 'Device approved') {
+                            this.markOnline();
                             this.redirectToOnboarding(300);
                             return;
                         }
-                        await this.syncGrantedContent();
-                    } else if (data.access === 'pending') {
-                        this.showAccessPending();
+
+                        revision = data.revision ?? null;
                     } else {
-                        this.showAccessDenied(data.message);
+                        const query = this.config.isPreview
+                            ? this.config.previewQuery
+                            : '?' + new URLSearchParams({
+                                device: this.state.uuid || '',
+                                ...(offlineSeconds ? { offline: String(offlineSeconds) } : {}),
+                            });
+                        const data = await this.requestJson(`${this.config.apiBase}/content-state/${this.config.screenSlug}${query}`);
+                        if (!data?.revision) {
+                            throw new Error('Unexpected content state');
+                        }
+
+                        revision = data.revision;
                     }
 
+                    if (!this.state.contentData || this.state.contentFromCache || !revision || revision !== this.state.contentRevision) {
+                        await this.loadContent();
+                    }
+
+                    this.markOnline();
                 } catch (error) {
-                    console.error('❌ Access check failed:', error);
-                    this.showError('Failed to check access');
+                    this.markFailure(error);
+
+                    // first start without a connection: the service worker may
+                    // still have the last programme
+                    if (!this.state.contentData) {
+                        await this.loadContent().catch(() => {});
+                        if (!this.state.contentData) {
+                            this.showWaiting();
+                        }
+                    }
                 } finally {
-                    this.showLoading(false);
+                    this.state.syncing = false;
+                    this.scheduleHeartbeat();
+                }
+            },
+
+            scheduleHeartbeat() {
+                clearTimeout(this.state.syncTimeoutId);
+
+                const delay = this.state.failures > 0
+                    ? SignageOffline.backoffDelay(this.state.failures)
+                    : this.config.syncInterval;
+
+                this.state.syncTimeoutId = setTimeout(() => this.heartbeat(), delay);
+            },
+
+            syncNow() {
+                clearTimeout(this.state.syncTimeoutId);
+                this.heartbeat();
+            },
+
+            /**
+             * Load content data. Unchanged content is answered with 304. If the
+             * service worker answers from its cache, the copy is shown only
+             * when nothing better is there, and the call counts as failed.
+             */
+            async loadContent() {
+                const headers = {};
+                if (this.state.contentData && !this.state.contentFromCache && this.state.contentRevision) {
+                    headers['If-None-Match'] = `"${this.state.contentRevision}"`;
+                }
+
+                const response = await this.request(
+                    `${this.config.apiBase}/content/${this.config.screenSlug}${this.config.previewQuery}`,
+                    { headers },
+                    this.config.contentTimeout,
+                );
+
+                if (response.status === 304) {
+                    return;
+                }
+
+                const data = await response.json();
+                const fromCache = response.headers.get('X-Signage-Offline') === '1';
+
+                if (fromCache && this.state.contentData && !this.state.contentFromCache) {
+                    throw new Error('Server not reachable (cached copy)');
+                }
+
+                this.state.contentData = data;
+                this.state.contentRevision = data.revision || null;
+                this.state.contentFromCache = fromCache;
+
+                if (fromCache) {
+                    this.state.offline = true;
+                    this.state.offlineSince ??= Date.now();
+                }
+
+                this.updateDisplay(true);
+
+                if (fromCache) {
+                    throw new Error('Server not reachable (cached copy)');
+                }
+
+                this.precache(true);
+            },
+
+            markOnline() {
+                if (this.state.offlineSince) {
+                    const seconds = Math.round((Date.now() - this.state.offlineSince) / 1000);
+                    console.info(`✅ Connection back after ${seconds} s`);
+                }
+
+                const wasOffline = this.state.offline;
+                this.state.failures = 0;
+                this.state.offline = false;
+                this.state.offlineSince = null;
+                this.updateIndicator();
+
+                if (wasOffline) {
+                    this.updateDisplay();
+                }
+            },
+
+            markFailure(error) {
+                this.state.failures++;
+                this.state.offlineSince ??= Date.now();
+
+                if (this.state.failures === 1 || this.state.failures % 10 === 0) {
+                    console.warn(`⚠️ Server not reachable (${this.state.failures}×):`, error?.message || error);
+                }
+
+                if (!this.state.offline && this.state.failures >= this.config.offlineAfterFailures) {
+                    this.state.offline = true;
+                    this.updateDisplay();
+                }
+
+                this.updateIndicator();
+            },
+
+            /**
+             * Every 30 s: offline the player decides itself about standby
+             * (active hours) and drops what is outdated.
+             */
+            tick() {
+                this.updateIndicator();
+                this.updateDisplay();
+
+                if (!this.state.offline && Date.now() - this.state.lastPrecache > this.config.precacheInterval) {
+                    this.precache();
+                }
+            },
+
+            updateIndicator() {
+                const indicator = document.getElementById('offline-indicator');
+                const since = this.state.offlineSince;
+                const visible = !this.config.isPreview && since !== null && Date.now() - since >= this.config.indicatorAfter;
+
+                indicator.classList.toggle('visible', visible);
+                indicator.title = visible
+                    ? `Keine Verbindung seit ${new Date(since).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
+                    : '';
+            },
+
+            /**
+             * Programme or standby. Online the server decides; offline the
+             * active hours sent with the content.
+             */
+            displayMode(data) {
+                if (data.status !== 'active' && data.status !== 'standby') {
+                    return 'message';
+                }
+                if (this.state.offline && data.screen && 'active_times' in data.screen) {
+                    return SignageOffline.isWithinActiveTimes(data.screen.active_times, new Date()) ? 'active' : 'standby';
+                }
+
+                return data.status;
+            },
+
+            /**
+             * Slides to play. Offline: no third-party embeds, no horoscopes of
+             * another day, only events that have not ended.
+             */
+            playableSlides(data) {
+                const slides = Array.isArray(data.slides) ? data.slides : [];
+
+                if (!this.state.offline) {
+                    return slides;
+                }
+
+                const now = new Date();
+
+                return slides
+                    .filter((slide) => SignageOffline.isPlayableOffline(slide, now))
+                    .map((slide) => slide.type === 'calendar' && slide.calendar
+                        ? { ...slide, calendar: { ...slide.calendar, events: SignageOffline.upcomingEvents(slide.calendar.events, now.getTime()) } }
+                        : slide);
+            },
+
+            /**
+             * Shows the current content – rebuilt only when something that
+             * matters changed (revision, mode, online/offline, offline every 30 min).
+             */
+            updateDisplay(force = false) {
+                const data = this.state.contentData;
+                if (!data) {
+                    return;
+                }
+
+                const mode = this.displayMode(data);
+                const now = new Date();
+                const key = [
+                    data.revision,
+                    mode,
+                    this.state.offline ? `offline|${SignageOffline.localDate(now)}|${Math.floor(now.getTime() / 1800000)}` : 'online',
+                ].join('|');
+
+                if (!force && key === this.state.renderKey) {
+                    return;
+                }
+                this.state.renderKey = key;
+
+                if (mode === 'message') {
+                    this.stopRotation();
+                    this.showError(data.message || 'No content available');
+                    return;
+                }
+
+                const slides = mode === 'active' ? this.playableSlides(data) : [];
+                if (slides.length === 0 || !data.channel) {
+                    this.stopRotation();
+                    this.showStandby(data);
+                    return;
+                }
+
+                this.renderSlides(slides);
+                this.startRotation();
+            },
+
+            stopRotation() {
+                clearTimeout(this.state.slideTimeout);
+                this.state.slideTimeout = null;
+                if (this.state.activeAnimation) {
+                    this.state.activeAnimation.cancel();
+                    this.state.activeAnimation = null;
                 }
             },
 
             /**
-             * Load content data
+             * Hands every file of the programme (images, videos, CSS, fonts) to
+             * the service worker, which downloads them ahead of time.
              */
-            async loadContent() {
-                try {
-                    const response = await fetch(`${this.config.apiBase}/content/${this.config.screenSlug}${this.config.previewQuery}`);
-                    const data = await response.json();
+            precache(force = false) {
+                if (this.config.isPreview || !this.state.contentData || !('serviceWorker' in navigator)) {
+                    return;
+                }
+                if (!force && Date.now() - this.state.lastPrecache < this.config.precacheInterval) {
+                    return;
+                }
+                this.state.lastPrecache = Date.now();
 
-                    this.state.contentData = data;
-                    this.state.contentRevision = data.revision || null;
-
-                    if (data.status === 'active') {
-                        this.renderSlides(data.slides);
-                        this.startRotation();
-                    } else if (data.status === 'standby') {
-                        this.showStandby(data);
-                    } else {
-                        this.showError(data.message || 'No content available');
+                const origin = window.location.origin;
+                const urls = new Set(SignageOffline.collectAssetUrls(this.state.contentData, origin));
+                urls.add(new URL(this.config.standbyLogoUrl, origin).href);
+                performance.getEntriesByType('resource').forEach((entry) => {
+                    const url = new URL(entry.name);
+                    if (url.origin === origin && /^\/(assets|signage\/assets)\//.test(url.pathname)) {
+                        urls.add(url.href);
                     }
+                });
 
-                } catch (error) {
-                    console.error('❌ Content load failed:', error);
-                    this.showError('Failed to load content');
-                }
+                navigator.serviceWorker.ready
+                    .then((registration) => registration.active?.postMessage({
+                        type: 'precache',
+                        urls: [...urls],
+                        // page and content are stored as well: the very first
+                        // visit is not controlled by the service worker yet
+                        page: window.location.href.split('#')[0],
+                        content: new URL(`${this.config.apiBase}/content/${this.config.screenSlug}`, origin).href,
+                    }))
+                    .catch(() => {});
             },
 
-            async syncGrantedContent() {
-                if (!this.state.contentData) {
-                    await this.loadContent();
-                    return;
-                }
-
-                try {
-                    const response = await fetch(`${this.config.apiBase}/content-state/${this.config.screenSlug}${this.config.previewQuery}`);
-                    const data = await response.json();
-
-                    if (!data.revision || data.revision !== this.state.contentRevision) {
-                        await this.loadContent();
-                    }
-                } catch (error) {
-                    console.error('❌ Content state check failed:', error);
-                }
-            },
-
-            startSync() {
-                if (this.state.syncIntervalId) {
-                    return;
-                }
-
-                const syncAction = this.config.requiresAccessControl
-                    ? () => this.checkAccess()
-                    : () => this.syncGrantedContent();
-
-                this.state.syncIntervalId = setInterval(syncAction, this.config.syncInterval);
-            },
-            stopSync() {
-                if (!this.state.syncIntervalId) {
-                    return;
-                }
-
-                clearInterval(this.state.syncIntervalId);
-                this.state.syncIntervalId = null;
-            },
             redirectToOnboarding(delay = 1200) {
                 if (this.state.redirectTimeoutId) {
                     return;
@@ -1947,6 +2228,16 @@ if ($isPreview) {
             /**
              * Show error
              */
+            showWaiting() {
+                const player = document.getElementById('signage-player');
+                player.innerHTML = `
+                    <div style="text-align: center; padding: 2rem;">
+                        <h1>Verbindung wird hergestellt …</h1>
+                        <p>Der Bildschirm startet, sobald der Server erreichbar ist.</p>
+                    </div>
+                `;
+            },
+
             showError(message) {
                 const player = document.getElementById('signage-player');
                 player.innerHTML = `

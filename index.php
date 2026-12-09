@@ -17,6 +17,7 @@ use Kirby\Toolkit\Tpl;
 // Load plugin classes
 require_once __DIR__ . '/classes/DurationCalculator.php';
 require_once __DIR__ . '/classes/ICalParser.php';
+require_once __DIR__ . '/classes/RecurrenceRule.php';
 require_once __DIR__ . '/classes/SlideLibrary.php';
 require_once __DIR__ . '/classes/SlideLook.php';
 require_once __DIR__ . '/classes/TemplateFigures.php';
@@ -24,12 +25,17 @@ require_once __DIR__ . '/classes/AccessController.php';
 require_once __DIR__ . '/classes/ChristmasTree.php';
 require_once __DIR__ . '/classes/HoroscopeSlide.php';
 require_once __DIR__ . '/classes/ChannelSchedule.php';
+require_once __DIR__ . '/classes/ICalCache.php';
+require_once __DIR__ . '/classes/PlayerSync.php';
 
 Kirby::plugin('gs-mmh/gs-mmh-signage-plugin', [
     'options' => [
         // daily Goslarer Horoskope (HoroscopeSlide)
         'cache.horoscope' => true,
         'horoscope.url' => HoroscopeSlide::DEFAULT_URL,
+        // external iCal feeds (ICalCache) and player connection state (PlayerSync)
+        'cache.ical' => true,
+        'cache.devices' => true,
     ],
 
     /**
@@ -161,7 +167,20 @@ Kirby::plugin('gs-mmh/gs-mmh-signage-plugin', [
                             ];
                         }
 
-                        return AccessController::checkAccess($screenSlug, $uuid, $ip);
+                        $result = AccessController::checkAccess($screenSlug, $uuid, $ip);
+
+                        // One request per heartbeat: an approved player gets the
+                        // content revision right away (no extra content-state call).
+                        if (($result['access'] ?? null) === 'granted') {
+                            $screen = $kirby->page('signage/screens/' . $screenSlug);
+                            if ($screen) {
+                                $result['revision'] = AccessController::getContentState($screen)['revision'];
+                            }
+                            $offline = $data['offline_seconds'] ?? null;
+                            PlayerSync::touch($screenSlug, $uuid, is_numeric($offline) ? (int) $offline : null);
+                        }
+
+                        return $result;
                     },
                 ],
                 [
@@ -179,7 +198,20 @@ Kirby::plugin('gs-mmh/gs-mmh-signage-plugin', [
                             ];
                         }
 
-                        return AccessController::getContentData($screen, AccessController::previewOptions($kirby));
+                        // The revision is the ETag: an unchanged state is answered
+                        // with 304 and the player keeps its copy.
+                        $preview = AccessController::previewOptions($kirby);
+                        $revision = AccessController::getContentState($screen, $preview)['revision'];
+                        $headers = [
+                            'ETag' => PlayerSync::etag($revision),
+                            'Cache-Control' => 'no-cache',
+                        ];
+
+                        if (PlayerSync::etagMatches($kirby->request()->header('If-None-Match'), $revision)) {
+                            return new Response('', 'application/json', 304, $headers);
+                        }
+
+                        return Response::json(AccessController::getContentData($screen, $preview), 200, null, $headers);
                     },
                 ],
                 [
@@ -197,7 +229,17 @@ Kirby::plugin('gs-mmh/gs-mmh-signage-plugin', [
                             ];
                         }
 
-                        return AccessController::getContentState($screen, AccessController::previewOptions($kirby));
+                        $preview = AccessController::previewOptions($kirby);
+                        if ($preview === []) {
+                            $offline = $kirby->request()->get('offline');
+                            PlayerSync::touch(
+                                $screenSlug,
+                                $kirby->request()->get('device'),
+                                is_numeric($offline) ? (int) $offline : null,
+                            );
+                        }
+
+                        return AccessController::getContentState($screen, $preview);
                     },
                 ],
                 [
@@ -471,6 +513,19 @@ Kirby::plugin('gs-mmh/gs-mmh-signage-plugin', [
                 ? 'Verwendet in: ' . $titles . ' – kann gelöscht werden (wird dort entfernt).'
                 : 'Verwendet in ' . $channels->count() . ' Kanälen: ' . $titles . ' – Löschen erst möglich, wenn nur noch ein Kanal übrig ist.';
         },
+        // Panel: when the players of this screen were last connected
+        'playerStatusInfo' => function () {
+            if ($this->intendedTemplate()->name() !== 'screen') {
+                return '';
+            }
+
+            $labels = [];
+            foreach ($this->whitelist()->toStructure() as $entry) {
+                $labels[(string) $entry->uuid()->value()] = (string) $entry->label()->value();
+            }
+
+            return PlayerSync::statusText($this->slug(), array_filter($labels));
+        },
         'isActiveNow' => function () {
             if ($this->intendedTemplate()->name() !== 'screen') {
                 return false;
@@ -557,6 +612,35 @@ Kirby::plugin('gs-mmh/gs-mmh-signage-plugin', [
                 $path = __DIR__ . '/assets/css/' . $file;
                 if (file_exists($path)) {
                     return new Response(file_get_contents($path), 'text/css');
+                }
+
+                return false;
+            },
+        ],
+        [
+            // Service worker of the player. Served below /signage, but allowed
+            // to control the whole origin (media files live under /media).
+            'pattern' => 'signage/sw.js',
+            'action' => function () {
+                return new Response(
+                    file_get_contents(__DIR__ . '/assets/js/signage-sw.js'),
+                    'application/javascript',
+                    200,
+                    ['Service-Worker-Allowed' => '/', 'Cache-Control' => 'no-cache'],
+                );
+            },
+        ],
+        [
+            'pattern' => 'signage/assets/js/(:any)',
+            'action' => function ($file) {
+                $path = __DIR__ . '/assets/js/' . basename($file);
+                if (is_file($path) && str_ends_with($path, '.js')) {
+                    return new Response(
+                        file_get_contents($path),
+                        'application/javascript',
+                        200,
+                        ['Cache-Control' => 'no-cache'],
+                    );
                 }
 
                 return false;

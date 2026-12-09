@@ -19,6 +19,24 @@ class ICalParser
     }
 
     /**
+     * The feed text through the cache (see ICalCache).
+     *
+     * @return array{data: string, fetched: int}|null
+     */
+    public static function cachedData(string $url): ?array
+    {
+        return ICalCache::get($url, fn (string $url) => self::fetchIcalData($url));
+    }
+
+    /**
+     * Revision part of an external calendar feed (see ICalCache::revision).
+     */
+    public static function revision(string $url): string
+    {
+        return ICalCache::revision($url, fn (string $url) => self::fetchIcalData($url));
+    }
+
+    /**
      * Fetch and parse events from an iCal URL
      *
      * @param string $url iCal feed URL
@@ -30,7 +48,8 @@ class ICalParser
     {
         try {
             // Fetch iCal data
-            $icalData = self::fetchIcalData($url);
+            $cached = self::cachedData($url);
+            $icalData = $cached['data'] ?? null;
 
             if (!$icalData) {
                 return [
@@ -57,7 +76,7 @@ class ICalParser
             return [
                 'error' => false,
                 'events' => $events,
-                'fetched_at' => date('Y-m-d H:i:s'),
+                'fetched_at' => date('Y-m-d H:i:s', $cached['fetched']),
             ];
         } catch (Exception $e) {
             error_log('ICalParser Error: ' . $e->getMessage());
@@ -110,7 +129,7 @@ class ICalParser
     /**
      * Parse iCal data into events array
      */
-    private static function parseIcal(string $icalData): array
+    public static function parseIcal(string $icalData): array
     {
         $events = [];
 
@@ -169,6 +188,9 @@ class ICalParser
                     'value' => $value,
                     'params' => $propertyParams,
                 ];
+
+                // EXDATE and RDATE may appear several times
+                $currentEvent[$propertyName . '#all'][] = $currentEvent[$propertyName];
             }
         }
 
@@ -191,6 +213,11 @@ class ICalParser
             'all_day' => false,
             'uid' => '',
             'rrule' => null,
+            'timezone' => self::getLocalTimezone()->getName(),
+            'exdates' => [],
+            'rdates' => [],
+            'recurrence_id' => null,
+            'cancelled' => false,
         ];
 
         // Title/Summary
@@ -198,20 +225,23 @@ class ICalParser
             $event['title'] = self::decodeIcalText($eventData['SUMMARY']['value']);
         }
 
-        // Description
+        // Description, without the URL, organizer and organization Oveda/eventcally add
         if (isset($eventData['DESCRIPTION'])) {
-            if (isset($eventData['URL'])) {
-                //Sanitizing description by removing URL, organizer, and organization information
-                $description = self::decodeIcalText($eventData['DESCRIPTION']['value']);
-            }
+            $description = self::decodeIcalText($eventData['DESCRIPTION']['value']);
             $organizer = self::decodeIcalText($eventData['X-EVENTCALLY-ORGANIZER']['value'] ?? '');
             $organization = self::decodeIcalText($eventData['X-EVENTCALLY-ORGANIZATION']['value'] ?? '');
 
-            $description = str_replace($eventData['URL']['value'], '', $description);
-            $description = str_replace('Veranstalter: ' . $organizer, '', $description);
-            $description = str_replace('Organisation: ' . $organization, '', $description);
+            if (isset($eventData['URL']['value']) && $eventData['URL']['value'] !== '') {
+                $description = str_replace($eventData['URL']['value'], '', $description);
+            }
+            if ($organizer !== '') {
+                $description = str_replace('Veranstalter: ' . $organizer, '', $description);
+            }
+            if ($organization !== '') {
+                $description = str_replace('Organisation: ' . $organization, '', $description);
+            }
 
-            $event['description'] = $description;
+            $event['description'] = trim($description);
         }
 
         // Location
@@ -228,19 +258,50 @@ class ICalParser
             $event['rrule'] = $eventData['RRULE']['value'];
         }
 
+        $event['cancelled'] = strtoupper(trim($eventData['STATUS']['value'] ?? '')) === 'CANCELLED';
+
         // Start date/time
         if (isset($eventData['DTSTART'])) {
             $dtStart = self::parseIcalDate($eventData['DTSTART']);
             $event['start'] = $dtStart['formatted'];
             $event['start_timestamp'] = $dtStart['timestamp'];
             $event['all_day'] = $dtStart['all_day'];
+            $event['timezone'] = $dtStart['timezone'];
         }
 
-        // End date/time
+        // End date/time, or start + DURATION
         if (isset($eventData['DTEND'])) {
             $dtEnd = self::parseIcalDate($eventData['DTEND']);
             $event['end'] = $dtEnd['formatted'];
             $event['end_timestamp'] = $dtEnd['timestamp'];
+        } elseif (isset($eventData['DURATION']) && $event['start_timestamp']) {
+            $end = self::addDuration($event['start_timestamp'], $event['timezone'], $eventData['DURATION']['value']);
+
+            if ($end !== null) {
+                $event['end_timestamp'] = $end->getTimestamp();
+                $event['end'] = $end->setTimezone(self::getLocalTimezone())
+                    ->format($event['all_day'] ? 'Y-m-d' : 'Y-m-d H:i');
+            }
+        }
+
+        // Exceptions and extra dates of a recurring event (each line may hold a list)
+        foreach (['EXDATE' => 'exdates', 'RDATE' => 'rdates'] as $property => $key) {
+            foreach ($eventData[$property . '#all'] ?? [] as $line) {
+                foreach (explode(',', $line['value']) as $value) {
+                    // a PERIOD in RDATE ("start/end") counts with its start
+                    $value = trim(explode('/', $value)[0]);
+                    $date = self::parseIcalDate(['value' => $value, 'params' => $line['params']]);
+
+                    if ($date['timestamp']) {
+                        $event[$key][] = $date;
+                    }
+                }
+            }
+        }
+
+        // a changed single occurrence of a recurring event (same UID)
+        if (isset($eventData['RECURRENCE-ID'])) {
+            $event['recurrence_id'] = self::parseIcalDate($eventData['RECURRENCE-ID']);
         }
 
         return $event;
@@ -248,10 +309,12 @@ class ICalParser
 
     /**
      * Parse iCal date/time value
+     *
+     * @return array{timestamp: int, formatted: string, all_day: bool, timezone: string, midnight: bool}
      */
     private static function parseIcalDate(array $dateData): array
     {
-        $value = $dateData['value'];
+        $value = trim($dateData['value']);
         $params = $dateData['params'] ?? [];
         $timezone = $params['TZID'] ?? null;
         $localTimezone = self::getLocalTimezone();
@@ -259,6 +322,7 @@ class ICalParser
         $allDay = false;
         $timestamp = 0;
         $formatted = '';
+        $zoneName = $localTimezone->getName();
 
         // Check if it's a date-only value (all-day event)
         if (isset($params['VALUE']) && $params['VALUE'] === 'DATE') {
@@ -272,7 +336,7 @@ class ICalParser
         if (strlen($value) === 8) {
             // Date only: YYYYMMDD
             $allDay = true;
-            $date = DateTime::createFromFormat('Ymd', $value, $localTimezone);
+            $date = DateTime::createFromFormat('!Ymd', $value, $localTimezone);
             if ($date) {
                 $date->setTimezone($localTimezone);
                 $timestamp = $date->getTimestamp();
@@ -287,7 +351,7 @@ class ICalParser
                 $parseTimezone = new DateTimeZone('UTC');
             } elseif ($timezone) {
                 try {
-                    $parseTimezone = new DateTimeZone($timezone);
+                    $parseTimezone = new DateTimeZone(trim($timezone, '"'));
                 } catch (Exception $e) {
                     $parseTimezone = $localTimezone;
                 }
@@ -296,6 +360,8 @@ class ICalParser
             $date = DateTime::createFromFormat('YmdHis', substr($dateValue, 0, 14), $parseTimezone);
 
             if ($date) {
+                $zoneName = $parseTimezone->getName();
+
                 // Convert to local timezone for display
                 $date->setTimezone($localTimezone);
 
@@ -308,7 +374,32 @@ class ICalParser
             'timestamp' => $timestamp,
             'formatted' => $formatted,
             'all_day' => $allDay,
+            'timezone' => $zoneName,
+            // 00:00:00 – Oveda writes exceptions of a whole day like that
+            'midnight' => strlen($value) >= 15 && substr(str_replace('T', '', $value), 8, 6) === '000000',
         ];
+    }
+
+    /**
+     * Start + iCal DURATION ("PT1H30M", "P1D", "P2W"), in wall-clock time
+     */
+    private static function addDuration(int $timestamp, string $zone, string $duration): ?DateTimeImmutable
+    {
+        if (!preg_match('/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/', trim($duration), $m)) {
+            return null;
+        }
+
+        try {
+            $start = (new DateTimeImmutable('@' . $timestamp))->setTimezone(new DateTimeZone($zone));
+        } catch (Exception $e) {
+            return null;
+        }
+
+        $days = (int) ($m[2] ?? 0) * 7 + (int) ($m[3] ?? 0);
+        $seconds = (int) ($m[4] ?? 0) * 3600 + (int) ($m[5] ?? 0) * 60 + (int) ($m[6] ?? 0);
+        $sign = ($m[1] ?? '') === '-' ? '-' : '+';
+
+        return $start->modify($sign . $days . ' days')->modify($sign . $seconds . ' seconds');
     }
 
     /**
@@ -371,18 +462,27 @@ class ICalParser
     }
 
     /**
-     * Expand recurring events into individual occurrences within the active range.
+     * Expand recurring events into individual occurrences within the active
+     * range. Cancelled events are left out; a changed single occurrence
+     * (RECURRENCE-ID) replaces the regular one of its series.
      */
-    private static function expandEventsForRange(array $events, int $startTimestamp, int $endTimestamp): array
+    public static function expandEventsForRange(array $events, int $startTimestamp, int $endTimestamp): array
     {
         $expandedEvents = [];
+        $changed = [];
 
         foreach ($events as $event) {
-            if (empty($event['start_timestamp'])) {
+            if (!empty($event['recurrence_id']['timestamp']) && $event['uid'] !== '') {
+                $changed[$event['uid']][] = $event['recurrence_id'];
+            }
+        }
+
+        foreach ($events as $event) {
+            if (empty($event['start_timestamp']) || !empty($event['cancelled'])) {
                 continue;
             }
 
-            if (empty($event['rrule'])) {
+            if (empty($event['rrule']) && empty($event['rdates'])) {
                 if ($event['start_timestamp'] >= $startTimestamp && $event['start_timestamp'] <= $endTimestamp) {
                     $expandedEvents[] = $event;
                 }
@@ -390,7 +490,18 @@ class ICalParser
                 continue;
             }
 
-            foreach (self::expandRecurringEvent($event, $startTimestamp, $endTimestamp) as $occurrence) {
+            if (!empty($event['recurrence_id'])) {
+                // a changed occurrence that is itself recurring is not valid iCal; show it once
+                if ($event['start_timestamp'] >= $startTimestamp && $event['start_timestamp'] <= $endTimestamp) {
+                    $expandedEvents[] = $event;
+                }
+
+                continue;
+            }
+
+            $exceptions = array_merge($event['exdates'] ?? [], $changed[$event['uid']] ?? []);
+
+            foreach (self::expandRecurringEvent($event, $startTimestamp, $endTimestamp, $exceptions) as $occurrence) {
                 $expandedEvents[] = $occurrence;
             }
         }
@@ -399,185 +510,109 @@ class ICalParser
     }
 
     /**
-     * Expand a single recurring event into concrete occurrences.
+     * Expand a single recurring event (RRULE and/or RDATE) into concrete
+     * occurrences, without the exceptions (EXDATE, changed occurrences).
      */
-    private static function expandRecurringEvent(array $event, int $rangeStartTimestamp, int $rangeEndTimestamp): array
-    {
-        $rule = self::parseRRule($event['rrule'] ?? '');
-
-        if (empty($rule['FREQ'])) {
-            return [];
+    private static function expandRecurringEvent(
+        array $event,
+        int $rangeStartTimestamp,
+        int $rangeEndTimestamp,
+        array $exceptions = [],
+    ): array {
+        try {
+            $zone = new DateTimeZone($event['timezone'] ?? self::getLocalTimezone()->getName());
+        } catch (Exception $e) {
+            $zone = self::getLocalTimezone();
         }
 
-        $timezone = self::getLocalTimezone();
-        $baseStart = self::createLocalDateTimeFromTimestamp($event['start_timestamp']);
-        $baseEnd = !empty($event['end_timestamp'])
-            ? self::createLocalDateTimeFromTimestamp($event['end_timestamp'])
-            : null;
-        $rangeStart = self::createLocalDateTimeFromTimestamp($rangeStartTimestamp)->setTime(0, 0, 0);
-        $rangeEnd = self::createLocalDateTimeFromTimestamp($rangeEndTimestamp);
-        $duration = $baseEnd ? $baseEnd->getTimestamp() - $baseStart->getTimestamp() : 0;
-        $countLimit = isset($rule['COUNT']) ? (int) $rule['COUNT'] : null;
-        $until = self::parseRRuleUntil($rule['UNTIL'] ?? null);
+        $localTimezone = self::getLocalTimezone();
+        $allDay = !empty($event['all_day']);
+        $start = (new DateTimeImmutable('@' . $event['start_timestamp']))->setTimezone($allDay ? $localTimezone : $zone);
+        $from = (new DateTimeImmutable('@' . $rangeStartTimestamp))->setTimezone($zone);
+        $to = (new DateTimeImmutable('@' . $rangeEndTimestamp))->setTimezone($zone);
+
+        $starts = [];
+        $rule = empty($event['rrule']) ? null : RecurrenceRule::parse($event['rrule']);
+        if ($rule !== null) {
+            $starts = RecurrenceRule::occurrences($rule, $start, $from, $to, $allDay);
+        } elseif ($start >= $from && $start <= $to) {
+            // no or an unreadable RRULE: DTSTART (plus RDATEs) only
+            $starts[] = $start;
+        }
+
+        foreach ($event['rdates'] ?? [] as $rdate) {
+            if ($rdate['timestamp'] >= $rangeStartTimestamp && $rdate['timestamp'] <= $rangeEndTimestamp) {
+                $starts[] = (new DateTimeImmutable('@' . $rdate['timestamp']))->setTimezone($start->getTimezone());
+            }
+        }
+
+        // the length in wall-clock time, so an all-day event stays one day across DST
+        $length = null;
+        if (!empty($event['end_timestamp']) && $event['end_timestamp'] > $event['start_timestamp']) {
+            $end = (new DateTimeImmutable('@' . $event['end_timestamp']))->setTimezone($start->getTimezone());
+            $length = (new DateTimeImmutable($start->format('Y-m-d H:i:s'), new DateTimeZone('UTC')))
+                ->diff(new DateTimeImmutable($end->format('Y-m-d H:i:s'), new DateTimeZone('UTC')));
+        }
+
         $occurrences = [];
-        $occurrenceCount = 0;
-        $scanDate = $baseStart->setTime(0, 0, 0);
-        $scanEnd = $rangeEnd->setTime(23, 59, 59);
+        $seen = [];
 
-        while ($scanDate <= $scanEnd) {
-            $occurrenceStart = self::buildOccurrenceStart($scanDate, $baseStart, $event['all_day']);
+        foreach ($starts as $occurrenceStart) {
+            $timestamp = $occurrenceStart->getTimestamp();
 
-            if (
-                $occurrenceStart >= $baseStart &&
-                self::matchesRecurrenceRule($occurrenceStart, $baseStart, $rule)
-            ) {
-                $occurrenceCount++;
+            if (isset($seen[$timestamp]) || self::isException($occurrenceStart, $exceptions, $allDay)) {
+                continue;
+            }
+            $seen[$timestamp] = true;
 
-                if ($countLimit !== null && $occurrenceCount > $countLimit) {
-                    break;
-                }
+            $local = $occurrenceStart->setTimezone($localTimezone);
+            $occurrence = $event;
+            $occurrence['start_timestamp'] = $timestamp;
+            $occurrence['start'] = $local->format($allDay ? 'Y-m-d' : 'Y-m-d H:i');
 
-                if ($until && $occurrenceStart > $until) {
-                    break;
-                }
-
-                if ($occurrenceStart->getTimestamp() >= $rangeStartTimestamp && $occurrenceStart->getTimestamp() <= $rangeEndTimestamp) {
-                    $occurrence = $event;
-                    $occurrence['start_timestamp'] = $occurrenceStart->getTimestamp();
-                    $occurrence['start'] = $event['all_day']
-                        ? $occurrenceStart->format('Y-m-d')
-                        : $occurrenceStart->format('Y-m-d H:i');
-
-                    if ($duration > 0) {
-                        $occurrenceEnd = $occurrenceStart->modify('+' . $duration . ' seconds');
-                        $occurrence['end_timestamp'] = $occurrenceEnd->getTimestamp();
-                        $occurrence['end'] = $event['all_day']
-                            ? $occurrenceEnd->format('Y-m-d')
-                            : $occurrenceEnd->format('Y-m-d H:i');
-                    }
-
-                    $occurrences[] = $occurrence;
-                }
+            if ($length !== null) {
+                $wallClockEnd = (new DateTimeImmutable($occurrenceStart->format('Y-m-d H:i:s'), new DateTimeZone('UTC')))
+                    ->add($length);
+                $occurrenceEnd = new DateTimeImmutable($wallClockEnd->format('Y-m-d H:i:s'), $occurrenceStart->getTimezone());
+                $occurrence['end_timestamp'] = $occurrenceEnd->getTimestamp();
+                $occurrence['end'] = $occurrenceEnd->setTimezone($localTimezone)->format($allDay ? 'Y-m-d' : 'Y-m-d H:i');
             }
 
-            $scanDate = $scanDate->modify('+1 day');
+            $occurrences[] = $occurrence;
         }
+
+        usort($occurrences, fn ($a, $b) => $a['start_timestamp'] <=> $b['start_timestamp']);
 
         return $occurrences;
     }
 
-    private static function parseRRule(string $rrule): array
+    /**
+     * Whether an occurrence is excluded. Exact matches always count; a date
+     * (VALUE=DATE) or a time of 00:00 – how Oveda writes its exceptions –
+     * excludes the whole day.
+     *
+     * @param array<int, array{timestamp: int, all_day: bool, timezone: string, midnight?: bool}> $exceptions
+     */
+    private static function isException(DateTimeImmutable $occurrence, array $exceptions, bool $allDay): bool
     {
-        $parsed = [];
-
-        foreach (explode(';', $rrule) as $part) {
-            if (strpos($part, '=') === false) {
-                continue;
+        foreach ($exceptions as $exception) {
+            if ($exception['timestamp'] === $occurrence->getTimestamp()) {
+                return true;
             }
 
-            [$key, $value] = explode('=', $part, 2);
-            $parsed[strtoupper(trim($key))] = trim($value);
-        }
-
-        return $parsed;
-    }
-
-    private static function parseRRuleUntil(?string $until): ?DateTimeImmutable
-    {
-        if (empty($until)) {
-            return null;
-        }
-
-        $parsed = self::parseIcalDate([
-            'value' => $until,
-            'params' => [],
-        ]);
-
-        if (empty($parsed['timestamp'])) {
-            return null;
-        }
-
-        return self::createLocalDateTimeFromTimestamp($parsed['timestamp']);
-    }
-
-    private static function createLocalDateTimeFromTimestamp(int $timestamp): DateTimeImmutable
-    {
-        return (new DateTimeImmutable('@' . $timestamp))->setTimezone(self::getLocalTimezone());
-    }
-
-    private static function buildOccurrenceStart(
-        DateTimeImmutable $scanDate,
-        DateTimeImmutable $baseStart,
-        bool $allDay,
-    ): DateTimeImmutable {
-        if ($allDay) {
-            return $scanDate->setTime(0, 0, 0);
-        }
-
-        return $scanDate->setTime(
-            (int) $baseStart->format('H'),
-            (int) $baseStart->format('i'),
-            (int) $baseStart->format('s'),
-        );
-    }
-
-    private static function matchesRecurrenceRule(
-        DateTimeImmutable $occurrenceStart,
-        DateTimeImmutable $baseStart,
-        array $rule,
-    ): bool {
-        $freq = strtoupper($rule['FREQ'] ?? '');
-        $interval = max(1, (int) ($rule['INTERVAL'] ?? 1));
-        $byDay = !empty($rule['BYDAY']) ? array_map('trim', explode(',', strtoupper($rule['BYDAY']))) : [];
-        $byMonthDay = !empty($rule['BYMONTHDAY']) ? array_map('intval', explode(',', $rule['BYMONTHDAY'])) : [];
-        $weekday = strtoupper(substr($occurrenceStart->format('D'), 0, 2));
-        $baseWeekday = strtoupper(substr($baseStart->format('D'), 0, 2));
-
-        switch ($freq) {
-            case 'DAILY':
-                $dayDiff = (int) $baseStart->diff($occurrenceStart)->format('%a');
-
-                if ($dayDiff % $interval !== 0) {
-                    return false;
+            if ($allDay || !empty($exception['all_day']) || !empty($exception['midnight'])) {
+                try {
+                    $zone = new DateTimeZone($exception['timezone'] ?? self::getLocalTimezone()->getName());
+                } catch (Exception $e) {
+                    $zone = self::getLocalTimezone();
                 }
 
-                return empty($byDay) || in_array($weekday, $byDay, true);
+                $day = (new DateTimeImmutable('@' . $exception['timestamp']))->setTimezone($zone)->format('Y-m-d');
 
-            case 'WEEKLY':
-                $baseWeekStart = $baseStart->modify('monday this week')->setTime(0, 0, 0);
-                $occurrenceWeekStart = $occurrenceStart->modify('monday this week')->setTime(0, 0, 0);
-                $weekDiff = (int) floor(($occurrenceWeekStart->getTimestamp() - $baseWeekStart->getTimestamp()) / 604800);
-
-                if ($weekDiff < 0 || $weekDiff % $interval !== 0) {
-                    return false;
+                if ($occurrence->setTimezone($zone)->format('Y-m-d') === $day) {
+                    return true;
                 }
-
-                $allowedDays = $byDay ?: [$baseWeekday];
-
-                return in_array($weekday, $allowedDays, true);
-
-            case 'MONTHLY':
-                $monthDiff = ((int) $occurrenceStart->format('Y') - (int) $baseStart->format('Y')) * 12;
-                $monthDiff += (int) $occurrenceStart->format('n') - (int) $baseStart->format('n');
-
-                if ($monthDiff < 0 || $monthDiff % $interval !== 0) {
-                    return false;
-                }
-
-                if (!empty($byMonthDay)) {
-                    return in_array((int) $occurrenceStart->format('j'), $byMonthDay, true);
-                }
-
-                return (int) $occurrenceStart->format('j') === (int) $baseStart->format('j');
-
-            case 'YEARLY':
-                $yearDiff = (int) $occurrenceStart->format('Y') - (int) $baseStart->format('Y');
-
-                if ($yearDiff < 0 || $yearDiff % $interval !== 0) {
-                    return false;
-                }
-
-                return $occurrenceStart->format('m-d') === $baseStart->format('m-d');
+            }
         }
 
         return false;
