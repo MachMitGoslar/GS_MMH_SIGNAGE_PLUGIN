@@ -17,6 +17,7 @@ use Kirby\Toolkit\Tpl;
 // Load plugin classes
 require_once __DIR__ . '/classes/DurationCalculator.php';
 require_once __DIR__ . '/classes/ICalParser.php';
+require_once __DIR__ . '/classes/RecurrenceRule.php';
 require_once __DIR__ . '/classes/SlideLibrary.php';
 require_once __DIR__ . '/classes/SlideLook.php';
 require_once __DIR__ . '/classes/TemplateFigures.php';
