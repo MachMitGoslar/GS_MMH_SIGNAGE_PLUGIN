@@ -1245,6 +1245,28 @@ body[data-orientation='vertical'] .template-slide__gauge-value {
   opacity: 1;
 }
 
+/* Offline: small dot in the corner after 2 min without a connection –
+   noticeable for the team, unobtrusive for visitors. */
+#offline-indicator {
+  position: fixed;
+  /* px/vmin instead of rem: the player scales rem with the screen */
+  bottom: max(10px, 1vmin);
+  right: max(10px, 1vmin);
+  z-index: 1000;
+  width: max(12px, 1.1vmin);
+  height: max(12px, 1.1vmin);
+  border-radius: 50%;
+  background: #e8833a;
+  box-shadow: 0 0 0 2px rgba(0 0 0 / 35%);
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+
+#offline-indicator.visible {
+  opacity: 0.85;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

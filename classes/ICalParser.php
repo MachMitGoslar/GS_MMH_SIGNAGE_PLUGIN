@@ -19,6 +19,24 @@ class ICalParser
     }
 
     /**
+     * The feed text through the cache (see ICalCache).
+     *
+     * @return array{data: string, fetched: int}|null
+     */
+    public static function cachedData(string $url): ?array
+    {
+        return ICalCache::get($url, fn (string $url) => self::fetchIcalData($url));
+    }
+
+    /**
+     * Revision part of an external calendar feed (see ICalCache::revision).
+     */
+    public static function revision(string $url): string
+    {
+        return ICalCache::revision($url, fn (string $url) => self::fetchIcalData($url));
+    }
+
+    /**
      * Fetch and parse events from an iCal URL
      *
      * @param string $url iCal feed URL
@@ -30,7 +48,8 @@ class ICalParser
     {
         try {
             // Fetch iCal data
-            $icalData = self::fetchIcalData($url);
+            $cached = self::cachedData($url);
+            $icalData = $cached['data'] ?? null;
 
             if (!$icalData) {
                 return [
@@ -57,7 +76,7 @@ class ICalParser
             return [
                 'error' => false,
                 'events' => $events,
-                'fetched_at' => date('Y-m-d H:i:s'),
+                'fetched_at' => date('Y-m-d H:i:s', $cached['fetched']),
             ];
         } catch (Exception $e) {
             error_log('ICalParser Error: ' . $e->getMessage());

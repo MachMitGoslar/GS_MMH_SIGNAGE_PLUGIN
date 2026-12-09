@@ -1361,15 +1361,11 @@ class AccessController
             ];
         }
 
-        // Check if within active hours
-        if (!$isPreview && !$screen->isActiveNow()) {
-            return [
-                'status' => 'standby',
-                'standby_mode' => $screen->standby_mode()->value(),
-                'standby_image' => $screen->standby_image()->toFile() ? $screen->standby_image()->toFile()->url() : null,
-                'standby_message' => $screen->standby_message()->value(),
-            ];
-        }
+        // Outside the active hours the player shows the standby screen. The
+        // slides are sent anyway, so a player that loses the connection can
+        // switch between standby and programme on its own (active_times).
+        $isStandby = !$isPreview && !$screen->isActiveNow();
+        $standby = self::getStandbyData($screen);
 
         // Active channels: the base channel first, then every channel a
         // matching "add" schedule entry combines with it.
@@ -1389,6 +1385,9 @@ class AccessController
         }
 
         $channel = $channels[0] ?? null;
+        if (!$channel && !$previewSlide && $isStandby) {
+            return ['status' => 'standby', 'revision' => self::getContentRevision($screen, $preview)] + $standby;
+        }
         if (!$channel && !$previewSlide) {
             return [
                 'status' => 'error',
@@ -1425,11 +1424,15 @@ class AccessController
         }
 
         return [
-            'status' => 'active',
+            'status' => $isStandby ? 'standby' : 'active',
             'revision' => self::getContentRevision($screen, $preview),
+            'generated_at' => time(),
+            ...$standby,
             'screen' => [
                 'title' => $screen->title()->value(),
                 'orientation' => $screen->orientation()->value(),
+                // null = always active (panel preview)
+                'active_times' => $isPreview ? null : self::activeTimes($screen),
             ],
             'channel' => [
                 'title' => $channel ? $channel->title()->value() : '',
@@ -1439,6 +1442,56 @@ class AccessController
             ],
             'slides' => $slidesData,
         ];
+    }
+
+    /**
+     * What the player shows outside the active hours.
+     *
+     * @return array{standby_mode: string, standby_image: ?string, standby_message: string}
+     */
+    private static function getStandbyData($screen): array
+    {
+        $image = $screen->standby_image()->toFile();
+
+        return [
+            'standby_mode' => (string) $screen->standby_mode()->value(),
+            'standby_image' => $image ? $image->url() : null,
+            'standby_message' => (string) $screen->standby_message()->value(),
+        ];
+    }
+
+    /**
+     * Active hours of a screen for the player (offline standby switching).
+     * Same rules as ChannelSchedule::isWithinActiveTimes.
+     *
+     * @return array<int, array{days: string[], start: string, end: string}>
+     */
+    public static function activeTimes($screen): array
+    {
+        $ranges = $screen->active_times()->yaml();
+        $result = [];
+
+        foreach (is_array($ranges) ? $ranges : [] as $range) {
+            if (!is_array($range)) {
+                continue;
+            }
+
+            $days = $range['days'] ?? [];
+            if (is_string($days)) {
+                $days = explode(',', $days);
+            }
+
+            $result[] = [
+                'days' => array_values(array_filter(array_map(
+                    fn ($day) => strtolower(trim((string) $day)),
+                    is_array($days) ? $days : [],
+                ))),
+                'start' => trim((string) ($range['start'] ?? '')),
+                'end' => trim((string) ($range['end'] ?? '')),
+            ];
+        }
+
+        return $result;
     }
 
     public static function getContentState($screen, array $preview = []): array
@@ -1649,6 +1702,8 @@ class AccessController
                 ChannelSchedule::now(),
             )) : ''),
             'times:' . sha1($screen->active_times()->value()),
+            // switches between programme and standby at the active hours
+            'on:' . (empty($preview) && !$screen->isActiveNow() ? '0' : '1'),
             'standby:' . sha1($screen->standby_mode()->value() . '|' . $screen->standby_message()->value() . '|' . $screen->standby_image()->value()),
         ];
 
@@ -1662,7 +1717,8 @@ class AccessController
             if ($previewSlide) {
                 $parts[] = 'slide:' . $previewSlide->id() . ':' . $previewSlide->modified('U')
                     . ':' . ChristmasTree::revision($previewSlide)
-                    . ':' . HoroscopeSlide::revision($previewSlide);
+                    . ':' . HoroscopeSlide::revision($previewSlide)
+                    . ':' . self::calendarRevision($previewSlide);
             }
         }
 
@@ -1677,11 +1733,27 @@ class AccessController
             foreach (SlideLibrary::slidesOf($channel) as $slide) {
                 $parts[] = 'slide:' . $slide->id() . ':' . $slide->modified('U')
                     . ':' . ChristmasTree::revision($slide)
-                    . ':' . HoroscopeSlide::revision($slide);
+                    . ':' . HoroscopeSlide::revision($slide)
+                    . ':' . self::calendarRevision($slide);
             }
         }
 
         return sha1(implode('|', $parts));
+    }
+
+    /**
+     * Revision part of a slide with an external calendar: new feed content
+     * or a new day reloads the players.
+     */
+    private static function calendarRevision($slide): string
+    {
+        if ($slide->slide_type()->value() !== 'calendar' || $slide->calendar_source_type()->value() !== 'external') {
+            return '';
+        }
+
+        $url = trim((string) $slide->calendar_source()->value());
+
+        return $url === '' ? '' : ICalParser::revision($url);
     }
 
     /**

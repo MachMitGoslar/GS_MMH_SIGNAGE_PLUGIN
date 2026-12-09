@@ -37,3 +37,5 @@ require_once dirname(__DIR__) . '/classes/SlideLook.php';
 require_once dirname(__DIR__) . '/classes/TemplateFigures.php';
 require_once dirname(__DIR__) . '/classes/LookMigration.php';
 require_once dirname(__DIR__) . '/classes/AccessController.php';
+require_once dirname(__DIR__) . '/classes/ICalCache.php';
+require_once dirname(__DIR__) . '/classes/PlayerSync.php';

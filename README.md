@@ -326,18 +326,57 @@ The player runs client-side JavaScript with:
 - **Access Control** - UUID-based device identification for restricted screens
 - **Content State Sync** - Content reloads only when the panel content revision changes
 - **Automatic Redirects** - Devices return to onboarding when approval changes
-- **Offline Fallback** - Graceful error handling
+- **Offline Operation** - Keeps playing through server outages (see below)
+
+### Offline Operation
+
+The player keeps running when the server is slow or unreachable:
+
+- **Heartbeat:** one request every 15 s (`check-access` returns the content
+  revision, public screens use `content-state`). Each request times out after
+  8 s and only one runs at a time. After failures the wait grows (5 s, 10 s,
+  20 s … up to 5 min, ±20 % jitter); the `online` event retries at once.
+- **Failures never replace the screen.** Only a valid answer `pending`/`denied`
+  changes what is shown. Timeouts, 5xx and broken JSON keep the last state.
+- **Service worker** (`/signage/sw.js`, scope `/`, not in the panel preview).
+  It only handles requests of player pages:
+  - player page, CSS, fonts and logo: network first, cached copy as fallback.
+    The player also starts after a reboot without a connection.
+  - content JSON: network first with a 6 s timeout, otherwise the last
+    answer (`X-Signage-Offline: 1`).
+  - `/media/…` (hashed URLs): cache first. After every content load all media
+    of the programme are downloaded ahead of time, and unused ones are
+    removed. Range requests for videos are answered from the cache.
+    Limits: 200 MB per file, 1 GB in total (larger files are streamed).
+- **Delta refresh:** `/content` sends the revision as ETag and answers
+  `If-None-Match` with 304.
+- **Offline (2 failed contacts in a row):**
+  - Canva and video embeds are skipped.
+  - Horoscopes of another day are hidden, finished calendar events dropped.
+  - Standby follows the active hours sent with the content (`screen.active_times`).
+- **Offline indicator:** a small orange dot bottom right after 2 min without
+  a connection. On the next contact the player reports the outage. The
+  screen's panel page shows "Verbindung der Player": last seen and last
+  outage per device. This is stored in the Kirby cache, not in `content/`.
+- **External iCal feeds** are cached on the server (`ICalCache`): fresh for
+  15 min, last good copy for up to 7 days on errors, retry after 5 min. Feed
+  changes and the date are part of the revision.
+
+Shared, testable helpers live in `assets/js/signage-offline.js`
+(`npm run test:js`).
 
 ### Browser Compatibility
 
 - Modern browsers (Chrome, Firefox, Safari, Edge)
 - ES6+ JavaScript required
 - LocalStorage required for restricted screens
+- Offline caching needs a service worker (HTTPS). Without one the player
+  still keeps the last state in memory, but it cannot restart offline.
 - No IE11 support
 
 ### Performance
 
-- Preloading: Current slide only (memory efficient)
+- Preloading: all media of the programme through the service worker
 - CSS transitions: GPU-accelerated
 - Video: Native HTML5 player
 - Images: Lazy-loaded via browser
@@ -381,21 +420,21 @@ The plugin exposes API routes:
 
 ```
 POST /api/signage/check-access
-Body: { screen: "screen-slug", uuid: "device-uuid" }
-Response: { status: "success", access: "granted|pending|denied" }
+Body: { screen: "screen-slug", uuid: "device-uuid", offline_seconds?: 120 }
+Response: { status: "success", access: "granted|pending|denied", revision?: "..." }
 ```
 
 ### Get Content
 
 ```
-GET /api/signage/content/{screen-slug}
-Response: { status: "active", slides: [...], channel: {...} }
+GET /api/signage/content/{screen-slug}   (ETag = revision, If-None-Match → 304)
+Response: { status: "active|standby", revision, standby_mode, …, screen: { active_times }, slides: [...], channel: {...} }
 ```
 
 ### Content State
 
 ```
-GET /api/signage/content-state/{screen-slug}
+GET /api/signage/content-state/{screen-slug}?device={uuid}&offline={seconds}
 Response: { status: "active|standby", revision: "..." }
 ```
 
